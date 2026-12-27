@@ -66,6 +66,13 @@ impl Trace {
     }
 }
 
+/// Um rival na pista. `done` espera o tempo oficial, que chega depois da linha.
+struct RivalTrace {
+    cur: Trace,
+    last_lap: f32,
+    done: Option<(Lap, f32)>,
+}
+
 struct Pending {
     lap: Lap,
     prev_last: f32,
@@ -80,7 +87,7 @@ pub struct Recorder {
     prev_last: f32,
     prev_time: f32,
     pending: Option<Pending>,
-    rivals: HashMap<i32, (Trace, f32)>,
+    rivals: HashMap<i32, RivalTrace>,
     /// O melhor tempo de rival em cada categoria.
     best_rival: HashMap<String, f32>,
     /// `Some(true)` se o eixo z do jogo precisa ser espelhado para o mapa.
@@ -126,7 +133,11 @@ impl Recorder {
 
         let restarted = self.cur.as_ref().is_some_and(|c| f.lap_number < c.lap_number);
         if restarted {
+            // A contagem voltou: é outra sessão, mesmo com o mesmo carro e pista.
+            self.session_id = crate::now_unix().max(self.session_id + 1);
             self.cur = None;
+            self.rivals.clear();
+            self.best_rival.clear();
         }
         if self.cur.as_ref().is_none_or(|c| c.lap_number != f.lap_number) {
             if let Some(done) = self.cur.take()
@@ -135,7 +146,7 @@ impl Recorder {
                 let mut lap = self.finish(&done, f);
                 self.normalize(&mut lap, true);
                 if (f.last_lap - lap.meta.time).abs() < 0.5 && f.last_lap != self.prev_last {
-                    set_time(&mut lap, f.last_lap);
+                    self.official(&mut lap, f.last_lap);
                     out.push(lap);
                 } else {
                     self.pending = Some(Pending {
@@ -155,7 +166,9 @@ impl Recorder {
             if official || p.waited > OFFICIAL_WAIT {
                 let mut p = self.pending.take().unwrap();
                 if official {
-                    set_time(&mut p.lap, f.last_lap);
+                    self.official(&mut p.lap, f.last_lap);
+                } else if self.annulled(f.last_lap) {
+                    p.lap.meta.valid = false;
                 }
                 out.push(p.lap);
             }
@@ -164,7 +177,11 @@ impl Recorder {
         self.prev_time = f.lap_time;
 
         let cur = self.cur.as_mut().unwrap();
-        cur.valid &= f.lap_valid;
+        cur.valid = match self.sim {
+            // O LMU suspende a volta durante a análise e pode devolvê-la.
+            Sim::Lmu => f.lap_valid,
+            _ => cur.valid && f.lap_valid,
+        };
         cur.pit |= f.in_pits;
         cur.push(
             Sample {
@@ -194,28 +211,44 @@ impl Recorder {
     fn push_rivals(&mut self, f: &Frame) -> Vec<Lap> {
         let mut out = Vec::new();
         for r in &f.rivals {
-            let (trace, prev_last) = self
-                .rivals
-                .entry(r.id)
-                .or_insert_with(|| (Trace::new(r.lap_number), r.last_lap));
-            if trace.lap_number != r.lap_number {
-                let done = std::mem::replace(trace, Trace::new(r.lap_number));
-                let best = self.best_rival.get(&r.class).copied().unwrap_or(f32::INFINITY);
-                if done.complete(f.track_length) && !done.pit && done.time < best {
-                    self.best_rival.insert(r.class.clone(), done.time);
+            let t = self.rivals.entry(r.id).or_insert_with(|| RivalTrace {
+                cur: Trace::new(r.lap_number),
+                last_lap: r.last_lap,
+                done: None,
+            });
+            if t.cur.lap_number != r.lap_number {
+                let done = std::mem::replace(&mut t.cur, Trace::new(r.lap_number));
+                t.done = (done.complete(f.track_length) && !done.pit).then(|| {
                     let mut lap = build(self.sim, f, &done, self.session_id);
                     lap.meta.kind = LapKind::Rival;
                     lap.meta.driver = r.driver.clone();
                     lap.meta.car = r.car.clone();
                     lap.meta.class = r.class.clone();
                     lap.meta.fuel_used = 0.0;
-                    if (r.last_lap - lap.meta.time).abs() < 0.5 && r.last_lap != *prev_last {
-                        set_time(&mut lap, r.last_lap);
-                    }
+                    (lap, t.last_lap)
+                });
+            }
+            t.last_lap = r.last_lap;
+            let official =
+                |(lap, before): &(Lap, f32)| r.last_lap != *before && (r.last_lap - lap.meta.time).abs() < 1.0;
+            if t.done
+                .as_ref()
+                .is_some_and(|d| official(d) || r.lap_time > OFFICIAL_WAIT)
+            {
+                let done = t.done.take().unwrap();
+                let timed = official(&done);
+                let mut lap = done.0;
+                if timed {
+                    set_time(&mut lap, r.last_lap);
+                }
+                let annulled = self.sim == Sim::Lmu && r.last_lap < 0.0;
+                let best = self.best_rival.get(&r.class).copied().unwrap_or(f32::INFINITY);
+                if !annulled && lap.meta.time < best {
+                    self.best_rival.insert(r.class.clone(), lap.meta.time);
                     out.push(lap);
                 }
             }
-            *prev_last = r.last_lap;
+            let trace = &mut t.cur;
             trace.pit |= r.in_pits;
             trace.push(
                 Sample {
@@ -237,6 +270,17 @@ impl Recorder {
             self.normalize(lap, false);
         }
         out
+    }
+
+    /// O LMU dá -1 no lugar do tempo quando anula a volta.
+    fn annulled(&self, last_lap: f32) -> bool {
+        self.sim == Sim::Lmu && last_lap < 0.0
+    }
+
+    fn official(&self, lap: &mut Lap, time: f32) {
+        set_time(lap, time);
+        // No LMU, ter tempo oficial é a prova de que a volta valeu.
+        lap.meta.valid |= self.sim == Sim::Lmu;
     }
 
     fn finish(&self, t: &Trace, f: &Frame) -> Lap {
@@ -386,5 +430,40 @@ mod tests {
         );
         let own: Vec<_> = metas.iter().filter(|m| m.kind == LapKind::Own).collect();
         assert!(!own.is_empty() && own.iter().all(|m| m.class == "Innovative"));
+    }
+
+    /// Dirige como o LMU publica: tempo oficial 0,2 s depois da linha e -1 na volta anulada.
+    #[test]
+    fn lmu_decides_validity_with_the_official_time() {
+        let mut me = crate::demo::Driver::new(vec![(0.95, None); 3]);
+        let mut rec = Recorder::new(Sim::Lmu);
+        let (mut laps, mut last, mut since) = (Vec::new(), -1.0, 0.0);
+        for _ in 0..60 * 220 {
+            let mut f = me.step(1.0 / 60.0);
+            since = if f.lap_time < 0.2 { 0.0 } else { since + 1.0 / 60.0 };
+            if since > 0.0 && f.last_lap > 0.0 {
+                // A segunda volta é anulada; as outras valem.
+                last = if f.lap_number == 2 { -1.0 } else { f.last_lap };
+            }
+            f.last_lap = last;
+            // Suspensa por um instante no meio de toda volta.
+            f.lap_valid = !(30.0..31.6).contains(&f.lap_time);
+            laps.extend(rec.push(&f));
+        }
+        let valid: Vec<_> = laps.iter().map(|l| (l.meta.lap_number, l.meta.valid)).collect();
+        assert_eq!(valid, [(0, true), (1, false), (2, true)]);
+    }
+
+    #[test]
+    fn a_restart_opens_another_session() {
+        let mut ids = Vec::new();
+        let mut rec = Recorder::new(Sim::Lmu);
+        for _ in 0..2 {
+            let mut me = crate::demo::Driver::new(vec![(0.95, None); 3]);
+            for _ in 0..60 * 80 {
+                ids.extend(rec.push(&me.step(1.0 / 60.0)).iter().map(|l| l.meta.session_id));
+            }
+        }
+        assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
     }
 }

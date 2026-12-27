@@ -36,6 +36,9 @@ impl Shared {
     }
 }
 
+/// Quanto tempo uma pausa ainda pode continuar a mesma volta e a mesma sessão.
+const PAUSE: Duration = Duration::from_secs(30 * 60);
+
 /// `record` = falso só observa (é o caso do processo do overlay).
 pub fn spawn(shared: Arc<Shared>, record: Option<Sender<Event>>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || run(&shared, record))
@@ -55,6 +58,8 @@ fn run(shared: &Shared, events: Option<Sender<Event>>) {
         }
     });
     let mut active: Option<(Sim, Box<dyn Reader>, Recorder, Instant)> = None;
+    // Gravação de um jogo que parou de publicar: pausa, menu ou fechado.
+    let mut paused: Option<(Sim, Recorder, Instant)> = None;
     while !shared.stop.load(Relaxed) {
         let demo = shared.demo.load(Relaxed);
         if active.as_ref().is_some_and(|a| (a.0 == Sim::Demo) != demo) {
@@ -62,7 +67,10 @@ fn run(shared: &Shared, events: Option<Sender<Event>>) {
         }
         let Some((sim, reader, rec, last)) = &mut active else {
             *shared.live.lock().unwrap_or_else(|e| e.into_inner()) = Live::default();
-            active = find(demo).map(|(s, r)| (s, r, Recorder::new(s), Instant::now()));
+            active = find(demo).map(|(s, r)| {
+                let kept = paused.take().filter(|p| p.0 == s && p.2.elapsed() < PAUSE);
+                (s, r, kept.map_or_else(|| Recorder::new(s), |p| p.1), Instant::now())
+            });
             if active.is_none() {
                 std::thread::sleep(Duration::from_secs(1));
             }
@@ -96,7 +104,7 @@ fn run(shared: &Shared, events: Option<Sender<Event>>) {
             }
             // Segurar o mapeamento aberto o mantém vivo depois que o jogo fecha.
             None if last.elapsed() > Duration::from_secs(5) => {
-                active = None;
+                paused = active.take().map(|a| (a.0, a.2, Instant::now()));
                 std::thread::sleep(Duration::from_secs(1));
             }
             None => {}

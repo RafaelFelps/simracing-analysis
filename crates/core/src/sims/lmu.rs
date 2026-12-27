@@ -166,7 +166,9 @@ fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
             session: session_name(p.i32(SCORING + 64)).into(),
             // Controle 0 = jogador local; fase 9 = pausado.
             live: p.bool(SCORING + 115) && p.u8(v + 197) == 0 && p.u8(SCORING + 108) != 9,
-            lap_valid: !p.bool(t + 745),
+            // 2 = conta volta e tempo. Cai para 1 enquanto o jogo analisa uma saída de pista e
+            // volta a 2 se ele perdoa; a palavra final é o tempo oficial, ver `Recorder`.
+            lap_valid: !p.bool(t + 745) && p.u8(v + 506) == 2,
             place: p.u8(v + 199) as i32,
             max_rpm: p.f64(t + 532),
             fuel: p.f64(t + 524),
