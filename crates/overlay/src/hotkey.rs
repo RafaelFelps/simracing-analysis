@@ -1,7 +1,7 @@
 //! O botão que troca o atalho global.
 
 use eframe::egui::{Context, Event, Id, Key, Ui};
-pub use sra_core::hotkey::{Hotkey, listen};
+use sra_core::hotkey::Hotkey;
 
 const CAPTURING: &str = "capturando-atalho";
 

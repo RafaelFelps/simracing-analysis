@@ -1,479 +1,333 @@
 //! Uma sessão: suas voltas, o mapa com o tempo perdido em cada curva e as escolhas de
 //! volta e referência, que valem também para a página da curva.
 
-use super::sessions::{badge, tag};
 use super::*;
-use crate::app::{Confirm, Page, Pick};
-use crate::charts::circuit_map;
-use eframe::egui::text::{LayoutJob, TextWrapping};
+use crate::charts::LapTimes;
+use crate::maps::CircuitMap;
+use icons::{ChevronDown, Download, Target, Trash2, TriangleAlert};
+use sra_core::analysis::summarize;
 
-pub fn show(app: &mut App, ui: &mut Ui) {
-    let Some(id) = app.session else {
-        app.page = Page::List;
-        return;
+#[component]
+pub fn View() -> Element {
+    let mut app = use_app();
+    let Some(p) = (app.pair)() else {
+        return rsx! {
+            Empty { title: "Esta sessão não tem mais voltas", hint: "Volte para a lista de sessões.",
+                Button { onclick: move |_| app.route.set(Route::Sessions), "Ver sessões" }
+            }
+        };
     };
-    let laps = app.session_laps(id);
-    top_bar(app, ui, None);
-    if laps.is_empty() || !app.sync_pair() {
-        return empty(ui, "Esta sessão não tem mais voltas", "Volte para a lista de sessões.");
-    }
-    app.session_summary(id);
-    let mut select = None;
-    let mut corner = None;
-    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let w = ui.available_width() - 6.0;
-        let left = (w * 0.42).max(380.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                card(ui, |ui| {
-                    ui.set_width(left - 28.0);
-                    overview(app, ui, id);
-                });
-                card(ui, |ui| {
-                    ui.set_width(left - 28.0);
-                    select = laps_card(app, ui, &laps);
-                });
-            });
-            ui.vertical(|ui| {
-                let right = w - left - gap - 28.0;
-                let p = app.pair.as_ref().unwrap();
-                let mut losses = vec![0.0; p.cmp.corners.len()];
-                for k in &p.cmp.killers {
-                    losses[k.corner] = k.loss;
+    let laps = app.session_laps(p.mine.session_id);
+    rsx! {
+        div { class: "flex flex-col gap-5",
+            Header { pair: p.clone(), crumbs: vec![("Sessões".to_string(), Route::Sessions)], here: "Sessão" }
+            div { class: "grid grid-cols-[minmax(22rem,5fr)_minmax(0,7fr)] items-start gap-5",
+                div { class: "flex flex-col gap-5",
+                    Overview { pair: p.clone() }
+                    Laps { pair: p.clone(), laps }
                 }
-                card(ui, |ui| {
-                    ui.set_width(right);
-                    corner = circuit_map(
-                        ui,
-                        vec2(right, 360.0),
-                        &p.cmp.reference,
-                        &p.cmp.corners,
-                        Some(&losses),
-                        None,
-                    );
-                });
-                card(ui, |ui| {
-                    ui.set_width(right);
-                    corner = corner.or(segments(ui, &p.cmp, &losses));
-                });
-            });
-        });
-    });
-    if let Some(id) = select {
-        app.analyze(id);
-    }
-    if let Some(i) = corner {
-        app.page = Page::Corner(Some(i));
-    }
-}
-
-/// Caminho de volta, ações e os seletores de volta e referência.
-pub fn top_bar(app: &mut App, ui: &mut Ui, corner: Option<&str>) {
-    let mut page = None;
-    ui.horizontal(|ui| {
-        if ui.button("Sessões").clicked() {
-            page = Some(Page::List);
-        }
-        ui.label(dim("›"));
-        if corner.is_some() {
-            if ui.button("Sessão").clicked() {
-                page = Some(Page::Session);
-            }
-            ui.label(dim("›"));
-        }
-        ui.label(RichText::new(corner.unwrap_or("Sessão")).strong());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let mine = app.mine_id.and_then(|i| app.meta(i)).cloned();
-            let refer = app.ref_id.and_then(|i| app.meta(i)).cloned();
-            let w = ((ui.available_width() - 20.0) / 2.0).clamp(190.0, 290.0);
-            if let Some(r) = &refer {
-                let who = match r.kind {
-                    LapKind::Own => format!("Ref.: sua volta {}", r.lap_number),
-                    _ => format!("Ref.: {}", r.driver),
-                };
-                if lap_button(ui, w, REF, &who, r) {
-                    app.pick = Some(Pick::Reference(0));
+                div { class: "flex min-w-0 flex-col gap-5",
+                    Card {
+                        CardHeader {
+                            CardTitle { "Onde você ganha e perde tempo" }
+                            CardDescription { "Vermelho é tempo perdido para a referência, verde é ganho. Clique em uma curva para analisar." }
+                        }
+                        CardContent {
+                            CircuitMap { track: p.track.clone(), losses: Some(p.losses.clone()), h: 400.0, on_pick: move |i| app.route.set(Route::Corner(Some(i))) }
+                        }
+                    }
+                    Corners { pair: p.clone() }
                 }
             }
-            if let Some(m) = &mine
-                && lap_button(ui, w, MINE, &format!("Sua volta {}", m.lap_number), m)
-            {
-                app.pick = Some(Pick::Mine);
-            }
-        });
-    });
-    ui.add_space(2.0);
-    if let Some(p) = page {
-        app.page = p;
+        }
     }
-    picker(app, ui);
 }
 
-fn lap_button(ui: &mut Ui, w: f32, color: Color32, name: &str, m: &LapMeta) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 42.0), Sense::click());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    let p = ui.painter().with_clip_rect(ui.clip_rect().intersect(r));
-    p.rect_filled(
-        r,
-        5,
-        if resp.hovered() {
-            color.gamma_multiply(0.85)
-        } else {
-            color
-        },
-    );
-    // Texto escuro: lê melhor que branco sobre o laranja e o azul.
-    let time = p.text(
-        r.right_center() - vec2(30.0, 0.0),
-        Align2::RIGHT_CENTER,
-        fmt_time(m.time),
-        FontId::proportional(16.0),
-        PAGE,
-    );
-    let c = r.right_center() - vec2(15.0, 0.0);
-    let arrow = [vec2(-5.0, -3.0), vec2(5.0, -3.0), vec2(0.0, 4.0)].map(|v| c + v);
-    p.add(Shape::convex_polygon(arrow.to_vec(), PAGE, Stroke::NONE));
-    let left = p.with_clip_rect(Rect::from_min_max(r.min, pos2(time.left() - 6.0, r.bottom())));
-    for (y, t, size) in [(-8.0, name.to_string(), 13.0), (10.0, conditions(m), 11.0)] {
-        let at = r.left_center() + vec2(10.0, y);
-        left.text(at, Align2::LEFT_CENTER, t, FontId::proportional(size), PAGE);
-    }
-    resp.clicked()
-}
-
-fn overview(app: &mut App, ui: &mut Ui, id: i64) {
-    let (mine, refer, alone) = {
-        let p = app.pair.as_ref().unwrap();
-        (p.mine.clone(), p.reference.clone(), p.mine.id == p.reference.id)
+/// Título da página com os seletores de volta e referência.
+#[component]
+pub fn Header(pair: Pair, crumbs: Vec<(String, Route)>, #[props(into)] here: String) -> Element {
+    let mut pick = use_signal(|| None::<bool>);
+    let (m, r) = (&pair.mine, &pair.reference);
+    let refer = match r.kind {
+        LapKind::Own => format!("Sua volta {}", r.lap_number),
+        _ => r.driver.clone(),
     };
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("Volta {} da sessão", mine.lap_number)).size(18.0));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.menu_button("Mais", |ui| {
-                if ui.button("Exportar esta volta…").clicked() {
-                    app.export_lap(mine.id);
-                    ui.close();
+    rsx! {
+        div { class: "flex flex-wrap items-center justify-between gap-4",
+            div { class: "flex min-w-0 flex-col gap-1.5",
+                Crumbs { items: crumbs, here }
+                div { class: "flex items-center gap-3",
+                    SimBadge { sim: m.sim }
+                    h1 { class: "truncate text-xl font-semibold tracking-tight", "{m.track_name()}" }
                 }
-                if ui.button("Excluir esta volta").clicked() {
-                    let t = format!("Excluir a volta de {}? Não dá para desfazer.", fmt_time(mine.time));
-                    app.confirm = Some((t, Confirm::Lap(mine.id)));
-                    ui.close();
-                }
-                if ui.button("Excluir a sessão").clicked() {
-                    let n = app.session_laps(id).len();
-                    let t = format!("Excluir esta sessão e suas {n} voltas? Não dá para desfazer.");
-                    app.confirm = Some((t, Confirm::Session(id)));
-                    ui.close();
-                }
-            });
-        });
-    });
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(fmt_time(mine.time)).size(28.0).strong());
-        ui.label(gap(mine.time - refer.time).size(16.0));
-        for (on, name) in [(!mine.valid && !mine.pit, "Anulada"), (mine.pit, "Boxes")] {
-            if on {
-                ui.label(RichText::new(name).color(BAD_TEXT));
+                p { class: "text-sm text-muted-foreground", "{m.car_name()} · {m.session} · {date(m.session_id)}" }
+            }
+            div { class: "flex gap-3",
+                LapButton { color: "bg-mine", label: "Sua volta", name: "Volta {m.lap_number}", time: m.time, onclick: move |_| pick.set(Some(true)) }
+                LapButton { color: "bg-reference", label: "Referência", name: refer, time: r.time, onclick: move |_| pick.set(Some(false)) }
             }
         }
-    });
-    ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-        badge(ui.painter(), r, mine.sim);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(format!("{} · {}", mine.car_name(), mine.track_name()));
-            ui.label(dim(format!("{} · {}", mine.session, date(id))).small());
-        });
-    });
-    if alone {
-        ui.label(RichText::new("Sem outra volta nesta pista para comparar. Grave ou importe mais uma.").color(WARN));
-    }
-    if !alone && !refer.valid {
-        let t = "A referência é uma volta anulada: pode ter cortado caminho em alguma curva.";
-        ui.label(RichText::new(t).color(WARN));
-    }
-    ui.horizontal(|ui| {
-        if ui
-            .button("Criar treino")
-            .on_hover_text("Transforma as 3 piores curvas desta volta em etapas de coaching")
-            .clicked()
-        {
-            app.start_flow();
+        if let Some(mine) = pick() {
+            Picker { pair: pair.clone(), mine, on_close: move |_| pick.set(None) }
         }
-        if ui
-            .button("Volta inteira")
-            .on_hover_text("Gráficos e onboard da volta completa")
-            .clicked()
-        {
-            app.page = Page::Corner(None);
-        }
-    });
-    let Some(s) = app.session_summary(id) else {
-        ui.label(dim("Sem voltas limpas nesta sessão para resumir."));
-        return;
-    };
-    ui.add_space(4.0);
-    let w = ui.available_width();
-    line(
-        ui,
-        &["Estatísticas", "Tempo", "Dif. para ref."],
-        [0.0, w * 0.52, w * 0.78],
-        None,
-        false,
-    );
-    let mut rows = vec![("Volta mais rápida", s.best), ("Melhor teórico", s.theoretical)];
-    if s.clean > 1 {
-        rows.push(("Média das limpas", s.average));
-    }
-    for (name, t) in rows {
-        line(
-            ui,
-            &[name, &fmt_time(t)],
-            [0.0, w * 0.52, w * 0.78],
-            Some(t - refer.time),
-            false,
-        );
-    }
-    if s.clean > 1 {
-        let spread = format!("±{:.2} s", s.spread);
-        line(ui, &["Regularidade", &spread], [0.0, w * 0.52, w * 0.78], None, false);
-    }
-    for t in &s.tips {
-        ui.label(dim(format!("• {t}")).small());
     }
 }
 
-/// Linha de tabela com até três colunas; a última pode ser uma diferença de tempo.
-fn line(ui: &mut Ui, cells: &[&str], xs: [f32; 3], diff: Option<f32>, click: bool) -> Response {
-    let sense = if click { Sense::click() } else { Sense::hover() };
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), sense);
-    let p = ui.painter();
-    if click && resp.hovered() {
-        p.rect_filled(r.expand2(vec2(4.0, 2.0)), 3, RAISED);
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+#[component]
+fn LapButton(color: &'static str, label: &'static str, name: String, time: f32, onclick: EventHandler<()>) -> Element {
+    rsx! {
+        button {
+            class: "flex w-72 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-left shadow-xs outline-none transition-colors hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            onclick: move |_| onclick.call(()),
+            span { class: "h-9 w-1 shrink-0 rounded-full {color}" }
+            span { class: "min-w-0 flex-1 leading-tight",
+                span { class: "block text-xs text-muted-foreground", "{label}" }
+                span { class: "block truncate text-sm font-medium", "{name}" }
+            }
+            span { class: "font-semibold tabular-nums", "{fmt_time(time)}" }
+            ChevronDown { class: "size-4 shrink-0 text-muted-foreground" }
+        }
     }
-    for (i, c) in cells.iter().enumerate() {
-        let at = r.left_center() + vec2(xs[i], 0.0);
-        // Uma linha só de textos com três colunas é o cabeçalho.
-        let (size, color) = if cells.len() == 3 { (12.0, INK2) } else { (14.0, INK) };
-        p.text(at, Align2::LEFT_CENTER, *c, FontId::proportional(size), color);
-    }
-    if let Some(d) = diff {
-        let at = r.left_center() + vec2(xs[2], 0.0);
-        p.text(
-            at,
-            Align2::LEFT_CENTER,
-            format!("{d:+.3}"),
-            FontId::proportional(14.0),
-            gap_color(d),
-        );
-    }
-    resp
 }
 
-fn laps_card(app: &App, ui: &mut Ui, laps: &[LapMeta]) -> Option<i64> {
-    let p = app.pair.as_ref().unwrap();
-    section(ui, "Desempenho das voltas da sessão");
-    let mut pick = if laps.len() > 1 {
-        lap_times(ui, laps, p.mine.id)
+#[component]
+fn Overview(pair: Pair) -> Element {
+    let mut app = use_app();
+    let (m, r) = (pair.mine.clone(), pair.reference.clone());
+    let session = m.session_id;
+    let summary = use_memo(move || {
+        let ids: Vec<i64> = app.session_laps(session).iter().map(|m| m.id).collect();
+        let db = app.db();
+        let laps: Vec<Lap> = ids.into_iter().filter_map(|i| db.lap(i).ok()).collect();
+        // `Summary` não se compara: a tela só precisa destes números.
+        summarize(&laps).map(|s| (s.best, s.theoretical, s.average, s.spread, s.clean, s.tips))
+    });
+    let alone = m.id == r.id;
+    let warn = if alone {
+        Some("Ainda não há outra volta nesta pista para comparar. Importe uma volta ou complete mais uma.")
+    } else if !r.valid {
+        Some("A referência é uma volta anulada: use como ideia, não como meta.")
     } else {
         None
     };
-    let w = ui.available_width();
-    let xs = [0.0, w * 0.2, w * 0.42];
-    line(ui, &["Volta", "Tempo", "Dif. para ref."], xs, None, false);
-    let best = laps
-        .iter()
-        .filter(|m| m.clean())
-        .map(|m| m.time)
-        .fold(f32::INFINITY, f32::min);
-    for m in laps {
-        let name = format!("Volta {}", m.lap_number);
-        let resp = line(
-            ui,
-            &[&name, &fmt_time(m.time)],
-            xs,
-            Some(m.time - p.reference.time),
-            true,
-        );
-        let r = resp.rect;
-        let paint = ui.painter();
-        if m.id == p.mine.id {
-            let bar = Rect::from_min_size(r.min - vec2(9.0, 0.0), vec2(3.0, r.height()));
-            paint.rect_filled(bar, 1, MINE);
-        }
-        let at = pos2(r.left() + w * 0.62, r.center().y);
-        lap_tag(paint, at, m, best);
-        paint.text(
-            r.right_center(),
-            Align2::RIGHT_CENTER,
-            format!("{:.2} L", m.fuel_used),
-            FontId::proportional(12.0),
-            INK2,
-        );
-        if resp.clicked() {
-            pick = Some(m.id);
-        }
-    }
-    pick
-}
-
-/// Selo da volta; devolve onde ele termina.
-fn lap_tag(p: &Painter, at: Pos2, m: &LapMeta, best: f32) -> f32 {
-    let (text, color) = match m {
-        m if m.pit => ("Boxes", Color32::from_rgb(0x9a, 0x5a, 0x10)),
-        m if !m.valid => ("Anulada", Color32::from_rgb(0xa8, 0x2c, 0x2d)),
-        m if m.time == best => ("Mais rápida", Color32::from_rgb(0x9b, 0x2c, 0x86)),
-        _ => return at.x,
-    };
-    tag(p, at, Align2::LEFT_CENTER, text, color).right()
-}
-
-fn segments(ui: &mut Ui, c: &sra_core::analysis::Comparison, losses: &[f32]) -> Option<usize> {
-    let w = ui.available_width();
-    let xs = [0.0, w * 0.3, w * 0.52];
-    line(ui, &["Curva", "Tempo", "Dif. para ref."], xs, None, false);
-    let mut open = None;
-    for (i, k) in c.corners.iter().enumerate() {
-        ui.push_id(i, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_height(26.0);
-                let t = c.mine.t[k.seg.1] - c.mine.t[k.seg.0];
-                let r = Rect::from_min_size(ui.cursor().min, vec2(w, 26.0));
-                let side = if k.right { "direita" } else { "esquerda" };
-                let p = ui.painter();
-                let cell = |x: f32, s: String, color: Color32| {
-                    let at = pos2(r.left() + x, r.center().y);
-                    p.text(at, Align2::LEFT_CENTER, s, FontId::proportional(14.0), color);
-                };
-                cell(xs[0], format!("Curva {} · {side}", i + 1), INK);
-                cell(xs[1], fmt_time(t), INK);
-                cell(xs[2], format!("{:+.3}", losses[i]), gap_color(losses[i]));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(Button::new("Analisar").fill(Color32::from_rgb(0x17, 0x57, 0xac)))
-                        .clicked()
-                    {
-                        open = Some(i);
-                    }
-                });
-            });
-        });
-    }
-    open
-}
-
-/// Janela para trocar a volta ou a referência.
-fn picker(app: &mut App, ui: &mut Ui) {
-    let Some(pick) = app.pick else { return };
-    let (Some(session), Some(mine)) = (app.session, app.mine_id.and_then(|i| app.meta(i)).cloned()) else {
-        return;
-    };
-    let laps = app.session_laps(session);
-    let best = laps
-        .iter()
-        .filter(|m| m.clean())
-        .map(|m| m.time)
-        .fold(f32::INFINITY, f32::min);
-    let mut next = Some(pick);
-    let mut chosen = None;
-    let (mut import, mut default) = (false, false);
-    let modal = Modal::new(Id::unique("escolher-volta")).show(ui.ctx(), |ui| {
-        ui.set_width(640.0);
-        ui.horizontal(|ui| {
-            section(
-                ui,
-                if pick == Pick::Mine {
-                    "Suas voltas"
-                } else {
-                    "Voltas de referência"
-                },
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Fechar").clicked() {
-                    next = None;
-                }
-            });
-        });
-        let mut list: Vec<(String, &LapMeta)> = Vec::new();
-        let current = match pick {
-            Pick::Mine => {
-                list.extend(laps.iter().map(|m| (format!("Volta {}", m.lap_number), m)));
-                app.mine_id
-            }
-            Pick::Reference(tab) => {
-                ui.horizontal(|ui| {
-                    for (i, name) in ["Sugeridas", "Outros pilotos", "Suas voltas"].into_iter().enumerate() {
-                        if ui.selectable_label(tab == i, name).clicked() {
-                            next = Some(Pick::Reference(i));
+    let count = app.session_laps(session).len();
+    let air = (m.air_temp != 0.0 || m.track_temp != 0.0)
+        .then(|| format!("Ar {:.0}° · Pista {:.0}°", m.air_temp, m.track_temp));
+    let lap = m.clone();
+    let (id, time) = (m.id, m.time);
+    rsx! {
+        Card {
+            CardContent { class: "flex flex-col gap-4",
+                div { class: "flex items-start justify-between gap-3",
+                    div {
+                        p { class: "text-sm text-muted-foreground", "Volta {m.lap_number}" }
+                        div { class: "mt-1 flex items-baseline gap-3",
+                            span { class: "text-4xl font-semibold tracking-tight tabular-nums", "{fmt_time(m.time)}" }
+                            if !alone {
+                                Gap { d: m.time - r.time, class: "text-base font-medium" }
+                            }
+                        }
+                        div { class: "mt-2 flex items-center gap-2 text-xs text-muted-foreground",
+                            LapTag { pit: m.pit, valid: m.valid }
+                            if let Some(a) = air {
+                                "{a}"
+                            }
                         }
                     }
-                });
-                list = references(app, &mine, session, tab);
-                app.ref_id
-            }
-        };
-        ui.add_space(4.0);
-        ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-            if list.is_empty() {
-                ui.label(dim(
-                    "Nenhuma volta aqui ainda. Importe um arquivo .srlap de outro piloto.",
-                ));
-            }
-            for (name, m) in &list {
-                if lap_row(ui, name, m, current == Some(m.id), best) {
-                    chosen = Some(m.id);
+                    div { class: "flex gap-1",
+                        Button { variant: ButtonVariant::Ghost, size: ButtonSize::IconSm, title: "Exportar esta volta", aria_label: "Exportar esta volta", onclick: move |_| app.export_lap(&lap), Download { class: "size-4" } }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            size: ButtonSize::IconSm,
+                            title: "Excluir esta volta",
+                            aria_label: "Excluir esta volta",
+                            onclick: move |_| {
+                                let t = format!("Excluir a volta de {}? Não dá para desfazer.", fmt_time(time));
+                                app.confirm.set(Some((t, Act::Lap(id))));
+                            },
+                            Trash2 { class: "size-4" }
+                        }
+                    }
+                }
+                if let Some(t) = warn {
+                    p { class: "flex items-start gap-2 rounded-md bg-warning-light px-3 py-2 text-sm text-warning-dark",
+                        TriangleAlert { class: "mt-0.5 size-4 shrink-0" }
+                        "{t}"
+                    }
+                }
+                div { class: "flex gap-2",
+                    Button { size: ButtonSize::Sm, disabled: alone, title: "Transforma as 3 piores curvas desta volta em etapas de coaching", onclick: move |_| app.start_flow(),
+                        Target { class: "size-4" }
+                        "Criar treino"
+                    }
+                    Button { variant: ButtonVariant::Outline, size: ButtonSize::Sm, onclick: move |_| app.route.set(Route::Corner(None)), "Volta inteira" }
+                }
+                Separator {}
+                if let Some((best , ideal , average , spread , clean , tips)) = summary() {
+                    div { class: "grid grid-cols-2 gap-3",
+                        Stat { label: "Melhor da sessão", value: fmt_time(best) }
+                        Stat { label: "Melhor teórico", value: fmt_time(ideal) }
+                        if clean > 1 {
+                            Stat { label: "Média das limpas", value: fmt_time(average) }
+                            Stat { label: "Regularidade", value: "±{spread:.2} s" }
+                        }
+                    }
+                    if !tips.is_empty() {
+                        ul { class: "flex flex-col gap-1.5 text-sm text-muted-foreground",
+                            for t in tips {
+                                li { "{t}" }
+                            }
+                        }
+                    }
+                } else {
+                    p { class: "text-sm text-muted-foreground", "Sem voltas limpas nesta sessão para resumir." }
+                }
+                button {
+                    class: "w-fit text-xs text-muted-foreground transition-colors hover:text-destructive",
+                    onclick: move |_| {
+                        let t = format!("Excluir esta sessão e suas {count} voltas? Não dá para desfazer.");
+                        app.confirm.set(Some((t, Act::Session(session))));
+                    },
+                    "Excluir a sessão"
                 }
             }
-        });
-        if pick != Pick::Mine {
-            ui.separator();
-            ui.horizontal(|ui| {
-                import = ui.button("Importar volta…").clicked();
-                default = ui
-                    .button("Usar a atual no overlay e no guia")
-                    .on_hover_text("Vira a referência padrão deste carro e pista")
-                    .clicked();
-            });
-        }
-    });
-    if modal.should_close() {
-        next = None;
-    }
-    if let Pick::Reference(_) = pick {
-        if import && let Some(p) = rfd::FileDialog::new().add_filter("Volta", &["srlap"]).pick_files() {
-            app.import_laps(p);
-        }
-        if default {
-            let r = app.db.set_reference(&mine, app.ref_id);
-            if app.check(r).is_some() {
-                app.guide = None;
-                app.info("Referência padrão atualizada");
-            }
-        }
-        if import || default {
-            next = Some(pick);
         }
     }
-    if let Some(id) = chosen {
-        match pick {
-            Pick::Mine => app.analyze(id),
-            Pick::Reference(_) => app.ref_id = Some(id),
-        }
-        next = None;
-    }
-    app.pick = next;
 }
 
-/// Candidatas à referência: sempre da mesma pista, da mais rápida para a mais lenta.
-fn references<'a>(app: &'a App, mine: &LapMeta, session: i64, tab: usize) -> Vec<(String, &'a LapMeta)> {
-    let mut all: Vec<&LapMeta> = app
-        .metas
+#[component]
+pub fn Stat(#[props(into)] label: String, #[props(into)] value: String) -> Element {
+    rsx! {
+        div { class: "rounded-lg bg-muted/60 px-3 py-2.5",
+            p { class: "text-xs text-muted-foreground", "{label}" }
+            p { class: "mt-0.5 text-lg font-semibold tabular-nums", "{value}" }
+        }
+    }
+}
+
+#[component]
+fn Laps(pair: Pair, laps: Vec<LapMeta>) -> Element {
+    let mut app = use_app();
+    let (mine, refer) = (pair.mine.id, pair.reference.time);
+    let best = laps
         .iter()
-        .filter(|m| m.same_track(mine) && m.id != mine.id)
+        .filter(|m| m.clean())
+        .map(|m| m.time)
+        .fold(f32::INFINITY, f32::min);
+    rsx! {
+        Card {
+            CardHeader {
+                CardTitle { "Voltas da sessão" }
+                CardDescription { "A linha azul é a referência. Bolinha vazia: anulada ou boxes." }
+            }
+            CardContent { class: "flex flex-col gap-4",
+                if laps.len() > 1 {
+                    LapTimes { laps: laps.clone(), mine, reference: refer, on_pick: move |id| app.analyze(id) }
+                }
+                Table {
+                    TableHeader { class: "bg-transparent",
+                        TableRow { class: "hover:bg-transparent",
+                            TableHead { "Volta" }
+                            TableHead { "Tempo" }
+                            TableHead { "Dif. para ref." }
+                            TableHead {}
+                        }
+                    }
+                    TableBody {
+                        for m in laps {
+                            TableRow {
+                                key: "{m.id}",
+                                class: "cursor-pointer",
+                                data_state: if m.id == mine { "selected" } else { "" },
+                                onclick: move |_| app.analyze(m.id),
+                                TableCell { class: "font-medium", "{m.lap_number}" }
+                                TableCell { class: "tabular-nums", "{fmt_time(m.time)}" }
+                                TableCell { Gap { d: m.time - refer } }
+                                TableCell { class: "text-right",
+                                    if m.clean() && m.time == best {
+                                        Badge { variant: BadgeVariant::Success, "Melhor" }
+                                    }
+                                    LapTag { pit: m.pit, valid: m.valid }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Corners(pair: Pair) -> Element {
+    let mut app = use_app();
+    let c = &pair.cmp;
+    let worst = pair.losses.iter().fold(0.05f32, |a, l| a.max(l.abs()));
+    let rows: Vec<_> = c
+        .corners
+        .iter()
+        .enumerate()
+        .map(|(i, k)| {
+            let time = c.mine.t[k.seg.1] - c.mine.t[k.seg.0];
+            let cause = c.killers.iter().find(|x| x.corner == i && x.loss > 0.02);
+            let cause = cause.and_then(|x| x.causes.first().cloned()).unwrap_or_default();
+            (
+                i,
+                if k.right { "direita" } else { "esquerda" },
+                time,
+                pair.losses[i],
+                cause,
+            )
+        })
         .collect();
+    rsx! {
+        Card {
+            CardHeader { CardTitle { "Curva a curva" } }
+            CardContent {
+                Table {
+                    TableHeader { class: "bg-transparent",
+                        TableRow { class: "hover:bg-transparent",
+                            TableHead { "Curva" }
+                            TableHead { "Tempo" }
+                            TableHead { class: "xl:w-44", "Dif. para ref." }
+                            TableHead { "Principal causa" }
+                            TableHead { class: "hidden xl:table-cell" }
+                        }
+                    }
+                    TableBody {
+                        for (i , side , time , loss , cause) in rows {
+                            TableRow { key: "{i}", class: "cursor-pointer", onclick: move |_| app.route.set(Route::Corner(Some(i))),
+                                TableCell { class: "whitespace-nowrap",
+                                    span { class: "font-medium", "{i + 1}" }
+                                    span { class: "ml-2 text-xs text-muted-foreground", "{side}" }
+                                }
+                                TableCell { class: "tabular-nums", "{time:.3}" }
+                                TableCell {
+                                    div { class: "flex items-center gap-3",
+                                        Gap { d: loss, class: "w-14" }
+                                        // Barra a partir do centro: perda para a direita, ganho para a esquerda.
+                                        div { class: "relative hidden h-1.5 flex-1 rounded-full bg-muted xl:block",
+                                            div {
+                                                class: "absolute inset-y-0 rounded-full",
+                                                class: if loss > 0.0 { "left-1/2 bg-destructive" } else { "right-1/2 bg-success" },
+                                                style: "width:{loss.abs() / worst * 50.0:.1}%",
+                                            }
+                                        }
+                                    }
+                                }
+                                TableCell { class: "text-muted-foreground", "{cause}" }
+                                TableCell { class: "hidden text-right xl:table-cell", span { class: "text-sm font-medium text-primary", "Analisar" } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn references(all: &[LapMeta], mine: &LapMeta, tab: &str) -> Vec<(String, LapMeta)> {
+    let mut all: Vec<&LapMeta> = all.iter().filter(|m| m.same_track(mine) && m.id != mine.id).collect();
     all.sort_by(|a, b| a.time.total_cmp(&b.time));
     let own = |m: &LapMeta| m.kind == LapKind::Own;
     let named = |m: &LapMeta| match m.kind {
@@ -482,140 +336,130 @@ fn references<'a>(app: &'a App, mine: &LapMeta, session: i64, tab: usize) -> Vec
         LapKind::Imported => m.driver.clone(),
     };
     match tab {
-        0 => {
+        "pilotos" => {
+            all.sort_by_key(|m| m.class != mine.class);
+            all.into_iter()
+                .filter(|m| !own(m))
+                .map(|m| (named(m), m.clone()))
+                .collect()
+        }
+        "suas" => all
+            .into_iter()
+            .filter(|m| own(m))
+            .map(|m| (named(m), m.clone()))
+            .collect(),
+        _ => {
             let first = |f: &dyn Fn(&LapMeta) -> bool| all.iter().find(|m| m.clean() && f(m)).copied();
-            let mut out: Vec<(String, &LapMeta)> = Vec::new();
+            let here = |m: &LapMeta| own(m) && m.session_id == mine.session_id;
+            let class = |m: &LapMeta| !own(m) && !m.class.is_empty() && m.class == mine.class;
+            let mut out: Vec<(String, LapMeta)> = Vec::new();
             for (name, m) in [
                 ("Mais rápida com este carro", first(&|m| m.car == mine.car)),
-                (
-                    "Melhor rival da sua categoria",
-                    first(&|m| !own(m) && !m.class.is_empty() && m.class == mine.class),
-                ),
+                ("Melhor rival da sua categoria", first(&class)),
                 ("Melhor de outro piloto", first(&|m| !own(m))),
                 ("Sua melhor de sempre", first(&|m| own(m) && m.car == mine.car)),
-                ("Melhor desta sessão", first(&|m| own(m) && m.session_id == session)),
+                ("Melhor desta sessão", first(&here)),
                 ("Mais rápida nesta pista", first(&|_| true)),
                 (
                     "Outra volta desta sessão",
-                    all.iter()
-                        .find(|m| own(m) && !m.pit && m.session_id == session)
-                        .copied(),
+                    all.iter().find(|m| here(m) && !m.pit).copied(),
                 ),
             ] {
                 if let Some(m) = m.filter(|m| out.iter().all(|o| o.1.id != m.id)) {
-                    out.push((name.into(), m));
+                    out.push((name.into(), m.clone()));
                 }
             }
             out
         }
-        1 => {
-            // A sua categoria primeiro; as outras servem de comparação quando você corre sozinho nela.
-            all.sort_by_key(|m| m.class != mine.class);
-            all.into_iter().filter(|m| !own(m)).map(|m| (named(m), m)).collect()
-        }
-        _ => all
-            .into_iter()
-            .filter(|m| own(m))
-            .take(200)
-            .map(|m| (named(m), m))
-            .collect(),
     }
 }
 
-fn lap_row(ui: &mut Ui, name: &str, m: &LapMeta, current: bool, best: f32) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    let p = ui.painter().with_clip_rect(ui.clip_rect().intersect(r));
-    if current || resp.hovered() {
-        p.rect_filled(r, 4, if current { AXIS } else { RAISED });
-    }
-    let font = FontId::proportional(14.0);
-    let at = r.left_center() + vec2(8.0, 0.0);
-    let t = p.text(at, Align2::LEFT_CENTER, name, font.clone(), INK);
-    let t = p.text(
-        t.right_center() + vec2(10.0, 0.0),
-        Align2::LEFT_CENTER,
-        fmt_time(m.time),
-        font,
-        MINE,
-    );
-    let left = lap_tag(&p, t.right_center() + vec2(10.0, 0.0), m, best) + 12.0;
-    let info = format!("{} · {}", m.car_name(), conditions(m));
-    // O que não couber depois do selo termina em reticências.
-    let right = r.right() - 8.0;
-    let mut job = LayoutJob::simple_singleline(info, FontId::proportional(11.0), INK2);
-    job.wrap = TextWrapping::truncate_at_width((right - left).max(0.0));
-    let g = p.layout_job(job);
-    p.galley(pos2(right - g.size().x, r.center().y - g.size().y / 2.0), g, INK2);
-    resp.clicked()
-}
-
-/// Evolução dos tempos. Voltas anuladas ou de boxes aparecem vazadas e fora da linha.
-/// Devolve a volta clicada.
-fn lap_times(ui: &mut Ui, laps: &[LapMeta], current: i64) -> Option<i64> {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 130.0), Sense::click());
-    let plot = Rect::from_min_max(r.min + vec2(64.0, 8.0), r.max - vec2(12.0, 20.0));
-    let lo = laps.iter().map(|m| m.time).fold(f32::INFINITY, f32::min);
-    // Limita o eixo para uma volta muito lenta não achatar o resto.
-    let hi = laps
-        .iter()
-        .map(|m| m.time)
-        .fold(0.0, f32::max)
-        .min(lo * 1.08)
-        .max(lo + 0.5);
-    let pad = (hi - lo) * 0.1;
-    let (lo, hi) = (lo - pad, hi + pad);
-    let p = ui.painter();
-    let y = |t: f32| plot.bottom() - (t.min(hi) - lo) / (hi - lo) * plot.height();
-    let x = |i: usize| plot.left() + (i as f32 + 0.5) / laps.len() as f32 * plot.width();
-    for k in 0..4 {
-        let t = lo + (hi - lo) * k as f32 / 3.0;
-        p.line_segment(
-            [pos2(plot.left(), y(t)), pos2(plot.right(), y(t))],
-            Stroke::new(1.0, GRID),
-        );
-        p.text(
-            pos2(plot.left() - 6.0, y(t)),
-            Align2::RIGHT_CENTER,
-            fmt_time(t),
-            FontId::proportional(11.0),
-            INK2,
-        );
-    }
-    let clean: Vec<Pos2> = laps
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.clean())
-        .map(|(i, m)| pos2(x(i), y(m.time)))
-        .collect();
-    p.add(Shape::line(clean, Stroke::new(2.0, MINE)));
-    let every = laps.len().div_ceil(20);
-    for (i, m) in laps.iter().enumerate() {
-        let c = pos2(x(i), y(m.time));
-        if m.id == current {
-            p.circle_stroke(c, 9.0, Stroke::new(1.5, INK));
+/// Janela para trocar a volta (`mine`) ou a referência.
+#[component]
+fn Picker(pair: Pair, mine: bool, on_close: EventHandler<()>) -> Element {
+    let mut app = use_app();
+    let mut tab = use_signal(|| "sugeridas".to_string());
+    let m = pair.mine.clone();
+    let list = if mine {
+        let laps = app.session_laps(m.session_id);
+        laps.into_iter()
+            .map(|l| (format!("Volta {}", l.lap_number), l))
+            .collect()
+    } else {
+        references(&app.metas.read(), &m, &tab())
+    };
+    let current = if mine { m.id } else { pair.reference.id };
+    let tabs = [
+        ("sugeridas", "Sugeridas"),
+        ("pilotos", "Outros pilotos"),
+        ("suas", "Suas voltas"),
+    ];
+    let base = m.time;
+    rsx! {
+        Dialog { title: if mine { "Suas voltas nesta sessão" } else { "Escolher a referência" }, on_close,
+            if !mine {
+                Tabs { value: tab(), items: tabs.map(|(a, b)| (a.to_string(), b.to_string())).to_vec(), on_change: move |v| tab.set(v) }
+            }
+            div { class: "-mx-2 flex max-h-96 flex-col gap-1 overflow-y-auto px-2",
+                if list.is_empty() {
+                    p { class: "py-8 text-center text-sm text-muted-foreground", "Nenhuma volta aqui ainda. Importe um arquivo .srlap de outro piloto." }
+                }
+                for (name , l) in list {
+                    button {
+                        key: "{l.id}",
+                        class: "flex items-center gap-4 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:bg-accent/60",
+                        class: if l.id == current { "border-primary/60 bg-accent/40" },
+                        onclick: move |_| {
+                            if mine {
+                                app.analyze(l.id);
+                            } else {
+                                app.reference.set(Some(l.id));
+                            }
+                            on_close.call(());
+                        },
+                        span { class: "min-w-0 flex-1",
+                            span { class: "block truncate text-sm font-medium", "{name}" }
+                            span { class: "block truncate text-xs text-muted-foreground",
+                                if l.kind != LapKind::Own && !name.contains(&l.driver) {
+                                    "{l.driver} · "
+                                }
+                                "{l.car_name()}"
+                            }
+                        }
+                        LapTag { pit: l.pit, valid: l.valid }
+                        if !mine {
+                            Gap { d: l.time - base, class: "text-sm" }
+                        }
+                        span { class: "font-semibold tabular-nums", "{fmt_time(l.time)}" }
+                    }
+                }
+            }
+            if !mine {
+                div { class: "flex gap-2 border-t pt-4",
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        size: ButtonSize::Sm,
+                        onclick: move |_| {
+                            if let Some(p) = rfd::FileDialog::new().add_filter("Volta", &["srlap"]).pick_files() {
+                                app.import_laps(p);
+                            }
+                        },
+                        "Importar volta…"
+                    }
+                    Button {
+                        variant: ButtonVariant::Outline,
+                        size: ButtonSize::Sm,
+                        title: "Vira a referência padrão deste carro e pista",
+                        onclick: move |_| {
+                            let r = app.db().set_reference(&m, *app.reference.peek());
+                            if app.check(r).is_some() {
+                                app.info("Referência padrão atualizada");
+                            }
+                        },
+                        "Usar a atual no overlay e no guia"
+                    }
+                }
+            }
         }
-        if m.clean() {
-            p.circle(c, 5.0, MINE, Stroke::new(2.0, SURFACE));
-        } else {
-            p.circle(c, 5.0, SURFACE, Stroke::new(2.0, INK2));
-        }
-        if i % every == 0 {
-            p.text(
-                pos2(c.x, r.bottom() - 6.0),
-                Align2::CENTER_CENTER,
-                m.lap_number,
-                FontId::proportional(11.0),
-                INK2,
-            );
-        }
     }
-    let q = resp.hover_pos()?;
-    let i = (((q.x - plot.left()) / plot.width() * laps.len() as f32).max(0.0) as usize).min(laps.len() - 1);
-    let m = &laps[i];
-    let note = if m.clean() { "" } else { " (fora da média)" };
-    let clicked = resp.clicked();
-    resp.on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text_at_pointer(format!("Volta {}: {}{note}", m.lap_number, fmt_time(m.time)));
-    clicked.then_some(m.id)
 }

@@ -1,493 +1,339 @@
-//! Gráficos por distância. Todos compartilham janela visível e cursor.
+//! Gráficos em SVG, todos no mesmo cursor de distância.
 
-use crate::theme::*;
-use eframe::egui::*;
-use sra_core::analysis::{Corner, Grid};
+use crate::state::Pair;
+use crate::ui::*;
+use dioxus::prelude::*;
+use sra_core::analysis::Grid;
+use sra_core::model::*;
+use std::fmt::Write;
+
+/// Largura em pixels de um elemento, atualizada quando ele muda de tamanho.
+pub fn use_width(first: f64) -> (Signal<f64>, impl FnMut(Event<ResizeData>) + Clone) {
+    let mut w = use_signal(|| first);
+    let measure = move |e: Event<ResizeData>| {
+        if let Ok(s) = e.get_content_box_size()
+            && s.width > 1.0
+            && (s.width - *w.peek()).abs() > 0.5
+        {
+            w.set(s.width);
+        }
+    };
+    (w, measure)
+}
+
+pub fn path(points: impl IntoIterator<Item = (f64, f64)>) -> String {
+    let mut s = String::new();
+    for (i, (x, y)) in points.into_iter().enumerate() {
+        let _ = write!(s, "{}{x:.1} {y:.1}", if i == 0 { "M" } else { "L" });
+    }
+    s
+}
 
 #[derive(Clone, Copy, PartialEq)]
-pub struct Span {
-    /// Trecho visível, em metros.
-    pub from: f32,
-    pub to: f32,
-    pub cursor: Option<f32>,
-    /// Limites da navegação: a volta inteira ou uma curva.
-    lo: f32,
-    hi: f32,
+pub enum Kind {
+    Delta,
+    Speed,
+    Throttle,
+    Brake,
+    Steer,
+    Gear,
 }
 
-impl Span {
-    pub fn full(len: f32) -> Self {
-        Span::range(0.0, len)
+impl Kind {
+    pub const ALL: [Kind; 6] = [
+        Kind::Delta,
+        Kind::Speed,
+        Kind::Throttle,
+        Kind::Brake,
+        Kind::Steer,
+        Kind::Gear,
+    ];
+
+    fn label(self) -> (&'static str, &'static str, f64) {
+        match self {
+            Kind::Delta => ("Diferença", "s", 96.0),
+            Kind::Speed => ("Velocidade", "km/h", 150.0),
+            Kind::Throttle => ("Acelerador", "%", 76.0),
+            Kind::Brake => ("Freio", "%", 76.0),
+            Kind::Steer => ("Volante", "%", 76.0),
+            Kind::Gear => ("Marcha", "", 70.0),
+        }
     }
 
-    pub fn limits(&self) -> (f32, f32) {
-        (self.lo, self.hi)
-    }
-
-    pub fn range(lo: f32, hi: f32) -> Self {
-        Span {
-            from: lo,
-            to: hi,
-            cursor: None,
-            lo,
-            hi,
+    fn at(self, g: &Grid, i: usize) -> f32 {
+        match self {
+            Kind::Delta => 0.0,
+            Kind::Speed => g.speed[i],
+            Kind::Throttle => g.throttle[i] * 100.0,
+            Kind::Brake => g.brake[i] * 100.0,
+            Kind::Steer => g.steer[i] * 100.0,
+            Kind::Gear => g.gear[i] as f32,
         }
     }
+
+    fn text(self, v: f32) -> String {
+        match self {
+            Kind::Delta => format!("{v:+.3}"),
+            // `+ 0.0` tira o sinal do zero negativo.
+            _ => format!("{:.0}", v.round() + 0.0),
+        }
+    }
 }
 
-pub struct Series<'a> {
-    pub name: &'a str,
-    pub color: Color32,
-    pub data: &'a [f32],
-}
+const LEFT: f64 = 44.0;
 
-pub struct Chart<'a> {
-    pub title: &'a str,
-    pub unit: &'a str,
-    pub height: f32,
-    pub decimals: usize,
-    /// Faixa fixa do eixo; sem ela, ajusta aos dados visíveis.
-    pub range: Option<(f32, f32)>,
-    /// Preenche a diferença em relação a zero: vermelho acima, verde abaixo.
-    pub signed: bool,
-    /// Trecho destacado: onde a curva mais perde tempo.
-    pub focus: Option<(f32, f32)>,
-    pub series: &'a [Series<'a>],
-}
-
-const LEFT: f32 = 46.0;
-
-pub fn legend(ui: &mut Ui, items: &[(&str, Color32)]) {
-    ui.horizontal(|ui| {
-        for (name, c) in items {
-            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            ui.painter()
-                .line_segment([r.left_center(), r.right_center()], Stroke::new(3.0, *c));
-            ui.label(*name);
-            ui.add_space(8.0);
-        }
-    });
-}
-
-impl Chart<'_> {
-    pub fn show(&self, ui: &mut Ui, ds: f32, corners: &[Corner], win: &mut Span) {
-        let (outer, resp) =
-            ui.allocate_exact_size(vec2(ui.available_width(), self.height + 36.0), Sense::click_and_drag());
-        let plot = Rect::from_min_max(outer.min + vec2(LEFT, 20.0), outer.max - vec2(0.0, 16.0));
-        let p = ui.painter().with_clip_rect(outer);
-        navigate(ui, &resp, plot, win);
-
-        let n = self.series.iter().map(|s| s.data.len()).min().unwrap_or(0);
-        if n < 2 {
-            return;
-        }
-        let idx = |d: f32| ((d / ds).round().max(0.0) as usize).min(n - 1);
-        let (i0, i1) = (idx(win.from), idx(win.to));
-        let (lo, hi) = self.range.unwrap_or_else(|| {
-            let (mut lo, mut hi) = self
-                .series
-                .iter()
-                .flat_map(|s| &s.data[i0..=i1])
-                .fold((f32::MAX, f32::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
-            if self.signed {
-                (lo, hi) = (lo.min(0.0), hi.max(0.0));
-            }
-            let pad = ((hi - lo) * 0.08).max(if self.signed { 0.02 } else { 1.0 });
-            (lo - pad, hi + pad)
-        });
-        let x = |d: f32| plot.left() + (d - win.from) / (win.to - win.from) * plot.width();
-        let y = |v: f32| plot.bottom() - (v - lo) / (hi - lo) * plot.height();
-        let font = FontId::proportional(11.0);
-
-        for v in ticks(lo, hi, (self.height / 38.0).max(2.0)) {
-            let c = if self.signed && v.abs() < 1e-6 { AXIS } else { GRID };
-            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, c));
-            let digits = if hi - lo < 3.0 { 1 + (hi - lo < 0.6) as usize } else { 0 };
-            p.text(
-                pos2(plot.left() - 6.0, y(v)),
-                Align2::RIGHT_CENTER,
-                format!("{v:.digits$}"),
-                font.clone(),
-                INK2,
-            );
-        }
-        for m in ticks(0.0, win.to - win.lo, 8.0) {
-            let cx = x(win.lo + m);
-            if cx >= plot.left() - 0.5 {
-                let at = pos2(cx.min(plot.right() - 14.0), plot.bottom() + 9.0);
-                p.text(at, Align2::CENTER_CENTER, format!("{m:.0} m"), font.clone(), INK2);
-            }
-        }
-        let area = p.with_clip_rect(plot);
-        if let Some((a, b)) = self.focus {
-            let zone = Rect::from_x_y_ranges(x(a)..=x(b), plot.y_range());
-            area.rect_filled(zone, 0, BAD.gamma_multiply(0.16));
-        }
-        for c in corners {
-            let cx = x(c.apex as f32 * ds);
-            area.line_segment([pos2(cx, plot.top()), pos2(cx, plot.bottom())], Stroke::new(1.0, GRID));
-        }
-        // Uma amostra por pixel basta; mais que isso só serrilha.
-        let step = ((i1 - i0) as f32 / plot.width()).max(1.0);
-        let picks: Vec<usize> = (0..)
-            .map(|k| i0 + (k as f32 * step) as usize)
-            .take_while(|i| *i < i1)
-            .chain([i1])
-            .collect();
-        for s in self.series {
-            if self.signed {
-                let mut m = Mesh::default();
-                for (k, &i) in picks.iter().enumerate() {
-                    let c = if s.data[i] > 0.0 { BAD } else { GOOD }.gamma_multiply(0.35);
-                    let cx = x(i as f32 * ds);
-                    m.colored_vertex(pos2(cx, y(0.0)), c);
-                    m.colored_vertex(pos2(cx, y(s.data[i])), c);
-                    if k > 0 {
-                        let v = 2 * k as u32;
-                        m.add_triangle(v - 2, v - 1, v);
-                        m.add_triangle(v - 1, v, v + 1);
-                    }
+/// Os gráficos de um trecho. `focus` marca onde se perde mais tempo. Arrastar amplia uma parte.
+#[component]
+pub fn Charts(pair: Pair, span: (f32, f32), focus: Option<(f32, f32)>, cursor: Signal<f32>) -> Element {
+    let (w, measure) = use_width(700.0);
+    let mut zoom = use_signal(|| None::<(f32, f32)>);
+    let drag = use_signal(|| None::<f32>);
+    let base = span.0;
+    let span = zoom().unwrap_or(span);
+    let pedals = pair.cmp.reference.has_pedals();
+    let kinds = Kind::ALL
+        .into_iter()
+        .filter(move |k| pedals || matches!(k, Kind::Delta | Kind::Speed));
+    rsx! {
+        div { class: "relative flex flex-col gap-5", onresize: measure,
+            if zoom().is_some() {
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    class: "absolute -top-14 right-0",
+                    onclick: move |_| zoom.set(None),
+                    "Ver o trecho todo"
                 }
-                area.add(Shape::mesh(m));
             }
-            let pts = picks.iter().map(|&i| pos2(x(i as f32 * ds), y(s.data[i]))).collect();
-            area.add(Shape::line(pts, Stroke::new(2.0, s.color)));
+            for k in kinds {
+                Chart { key: "{k.label().0}", pair: pair.clone(), kind: k, span, base, focus, cursor, zoom, drag, w: w() }
+            }
+            if !pedals {
+                p { class: "text-sm text-muted-foreground",
+                    "O jogo não publica os pedais deste rival: só velocidade e traçado são comparáveis."
+                }
+            }
         }
+    }
+}
 
-        // Cabeçalho: título e, sob o cursor, os valores.
-        let head = pos2(plot.left(), outer.top() + 9.0);
-        let t = p.text(
-            head,
-            Align2::LEFT_CENTER,
-            format!("{} ({})", self.title, self.unit),
-            FontId::proportional(12.0),
-            INK2,
-        );
-        let Some(d) = win.cursor.filter(|d| *d >= win.from && *d <= win.to) else {
-            return;
+#[component]
+fn Chart(
+    pair: Pair,
+    kind: Kind,
+    span: (f32, f32),
+    base: f32,
+    focus: Option<(f32, f32)>,
+    cursor: Signal<f32>,
+    zoom: Signal<Option<(f32, f32)>>,
+    drag: Signal<Option<f32>>,
+    w: f64,
+) -> Element {
+    let (mut cursor, mut zoom, mut drag) = (cursor, zoom, drag);
+    let (title, unit, h) = kind.label();
+    let plot = (w - LEFT).max(50.0);
+    let at = move |e: &Event<MouseData>| {
+        let x = (e.element_coordinates().x / plot).clamp(0.0, 1.0) as f32;
+        span.0 + x * (span.1 - span.0)
+    };
+    let mut finish = move || {
+        if let Some(from) = drag.write().take() {
+            let to = *cursor.peek();
+            // Menos que isso é um clique, não uma seleção.
+            if (to - from).abs() > ((span.1 - span.0) * 0.02).max(10.0) {
+                zoom.set(Some((from.min(to), from.max(to))));
+            }
+        }
+    };
+    rsx! {
+        div { "data-chart": "{title}",
+            div { class: "mb-1.5 flex items-baseline gap-2 text-sm",
+                span { class: "font-medium", "{title}" }
+                span { class: "text-xs text-muted-foreground", "{unit}" }
+                Readout { pair: pair.clone(), kind, base, cursor }
+            }
+            div { class: "relative", style: "height:{h}px",
+                Lines { pair, kind, span, base, focus, w, h }
+                div {
+                    class: "absolute inset-y-0 right-0 cursor-crosshair overflow-hidden select-none",
+                    style: "left:{LEFT}px",
+                    onmousemove: move |e| cursor.set(at(&e)),
+                    onmousedown: move |e| {
+                        cursor.set(at(&e));
+                        drag.set(Some(at(&e)));
+                    },
+                    onmouseup: move |_| finish(),
+                    onmouseleave: move |_| finish(),
+                    ondoubleclick: move |_| zoom.set(None),
+                    Line { cursor, drag, span }
+                }
+            }
+        }
+    }
+}
+
+/// Linha vertical do cursor: separada para o resto do gráfico não ser refeito.
+#[component]
+fn Line(cursor: Signal<f32>, drag: Signal<Option<f32>>, span: (f32, f32)) -> Element {
+    let at = |d: f32| (d - span.0) / (span.1 - span.0).max(1.0) * 100.0;
+    let x = at(cursor());
+    rsx! {
+        if let Some(from) = drag().map(at) {
+            div { class: "pointer-events-none absolute inset-y-0 bg-foreground/15", style: "left:{from.min(x):.2}%;width:{(from - x).abs():.2}%" }
+        }
+        div { class: "pointer-events-none absolute inset-y-0 w-px bg-foreground/70", style: "left:{x:.2}%" }
+    }
+}
+
+#[component]
+fn Readout(pair: Pair, kind: Kind, base: f32, cursor: Signal<f32>) -> Element {
+    let c = &pair.cmp;
+    let i = c.reference.idx(cursor());
+    if kind == Kind::Delta {
+        let v = c.delta[i] - c.delta[c.reference.idx(base)];
+        return rsx! {
+            span { class: "ml-auto font-medium tabular-nums", "{kind.text(v)}" }
         };
-        let i = idx(d);
-        area.line_segment(
-            [pos2(x(d), plot.top()), pos2(x(d), plot.bottom())],
-            Stroke::new(1.0, INK2),
-        );
-        let mut hx = t.right() + 16.0;
-        for s in self.series {
-            area.circle(pos2(x(d), y(s.data[i])), 4.0, s.color, Stroke::new(2.0, SURFACE));
-            p.line_segment([pos2(hx, head.y), pos2(hx + 10.0, head.y)], Stroke::new(3.0, s.color));
-            let sign = if self.signed { "+" } else { "" };
-            let v = s.data[i];
-            let text = if sign == "+" {
-                format!("{v:+.*}", self.decimals)
-            } else {
-                format!("{v:.*}", self.decimals)
-            };
-            let name = if s.name.is_empty() {
-                text
-            } else {
-                format!("{} {text}", s.name)
-            };
-            hx = p
-                .text(
-                    pos2(hx + 14.0, head.y),
-                    Align2::LEFT_CENTER,
-                    name,
-                    FontId::proportional(12.0),
-                    INK,
-                )
-                .right()
-                + 14.0;
+    }
+    let (m, r) = (kind.at(&c.mine, i), kind.at(&c.reference, i));
+    rsx! {
+        span { class: "ml-auto flex items-center gap-1.5 tabular-nums",
+            i { class: "size-2 rounded-full bg-mine" }
+            "{kind.text(m)}"
+            i { class: "ml-2 size-2 rounded-full bg-reference" }
+            "{kind.text(r)}"
         }
     }
 }
 
-/// Ctrl + roda = zoom, arrastar = mover, duplo clique = trecho inteiro.
-fn navigate(ui: &Ui, resp: &Response, plot: Rect, win: &mut Span) {
-    let (lo, hi) = (win.lo, win.hi);
-    let len = hi - lo;
-    let span = win.to - win.from;
-    let at = |px: f32| win.from + ((px - plot.left()) / plot.width()).clamp(0.0, 1.0) * span;
-    if let Some(p) = resp.hover_pos() {
-        let d = at(p.x);
-        win.cursor = Some(d);
-        let scroll = ui.input(|i| {
-            if i.modifiers.ctrl {
-                i.zoom_delta().ln() * 200.0
-            } else {
-                0.0
-            }
-        });
-        if scroll != 0.0 {
-            let k = (-scroll * 0.004).exp();
-            let s = (span * k).clamp(100.0_f32.min(len), len);
-            let f = (d - win.from) / span;
-            win.from = (d - f * s).clamp(lo, hi - s);
-            win.to = win.from + s;
-        }
-    }
-    if resp.dragged() {
-        let s = win.to - win.from;
-        win.from = (win.from - resp.drag_delta().x / plot.width() * s).clamp(lo, hi - s);
-        win.to = win.from + s;
-    }
-    if resp.double_clicked() {
-        (win.from, win.to) = (lo, hi);
-    }
-}
-
-fn ticks(lo: f32, hi: f32, count: f32) -> Vec<f32> {
-    let raw = (hi - lo) / count;
+/// De 2 a 5 valores redondos dentro da faixa.
+pub fn ticks(lo: f32, hi: f32, max: usize) -> Vec<f32> {
+    let raw = (hi - lo).max(1e-4) / max as f32;
     let mag = 10f32.powf(raw.log10().floor());
     let step = [1.0, 2.0, 5.0, 10.0]
-        .iter()
         .map(|m| m * mag)
+        .into_iter()
         .find(|s| *s >= raw)
-        .unwrap_or(raw);
+        .unwrap_or(mag * 10.0);
     let first = (lo / step).ceil() as i32;
-    (first..)
-        .map(|k| k as f32 * step)
-        .take_while(|v| *v <= hi)
-        .take(20)
-        .collect()
+    (first..).map(|i| i as f32 * step).take_while(|v| *v <= hi).collect()
 }
 
-/// Mapa da pista com o nome das curvas.
-pub fn track_map(ui: &mut Ui, size: Vec2, g: &Grid, corners: &[Corner], win: &mut Span, marks: &[(f32, Color32)]) {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    if !g.has_pos() {
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "Este jogo não informou a posição do carro",
-            FontId::proportional(13.0),
-            INK2,
-        );
-        return;
-    }
-    let p = ui.painter().with_clip_rect(rect);
-    let zoomed = win.to - win.from < g.len * 0.98;
-    let (a, b) = if zoomed {
-        (g.idx(win.from), g.idx(win.to))
-    } else {
-        (0, g.n() - 1)
+#[component]
+fn Lines(pair: Pair, kind: Kind, span: (f32, f32), base: f32, focus: Option<(f32, f32)>, w: f64, h: f64) -> Element {
+    let c = &pair.cmp;
+    let r = &c.reference;
+    let (a, b) = (r.idx(span.0), r.idx(span.1).max(r.idx(span.0) + 1));
+    let base = c.delta[r.idx(base)];
+    let mine = |i: usize| match kind {
+        Kind::Delta => c.delta[i] - base,
+        k => k.at(&c.mine, i),
     };
-    let mut bb = Rect::NOTHING;
-    for q in &g.pos[a..=b] {
-        bb.extend_with(pos2(q[0], q[2]));
-    }
-    let inner = rect.shrink(26.0);
-    let k = (inner.width() / bb.width().max(1.0)).min(inner.height() / bb.height().max(1.0));
-    let to = |q: [f32; 3]| inner.center() + (pos2(q[0], q[2]) - bb.center()) * k;
-
-    let step = (g.n() / 900).max(1);
-    let mut path: Vec<Pos2> = g.pos.iter().step_by(step).map(|q| to(*q)).collect();
-    path.push(to(g.pos[0]));
-    p.add(Shape::line(path, Stroke::new(9.0, RAISED)));
-    for i in (0..g.n() - step).step_by(step) {
-        p.line_segment([to(g.pos[i]), to(g.pos[i + step])], Stroke::new(4.0, INK2));
-    }
-    let (s0, s1) = (to(g.pos[0]), to(g.pos[(6.0 / g.ds) as usize + 1]));
-    let nrm = (s1 - s0).normalized().rot90() * 9.0;
-    p.line_segment([s0 - nrm, s0 + nrm], Stroke::new(3.0, INK));
-    let c0 = inner.center();
-    for c in corners {
-        let q = to(g.pos[c.apex]);
-        // Rótulo do lado de fora da curva.
-        let n = g.n() - 1;
-        let dir = to(g.pos[(c.apex + 5).min(n)]) - to(g.pos[c.apex.saturating_sub(5)]);
-        let out = if dir.length() > 0.01 {
-            dir.normalized().rot90() * if c.right { 1.0 } else { -1.0 }
-        } else {
-            (q - c0).normalized()
-        };
-        p.text(
-            q + out * 17.0,
-            Align2::CENTER_CENTER,
-            &c.name,
-            FontId::proportional(11.0),
-            INK,
-        );
-    }
-    for (d, color) in marks {
-        p.circle(to(g.pos[g.idx(*d)]), 6.0, *color, Stroke::new(2.0, PAGE));
-    }
-    if let Some(m) = resp.hover_pos() {
-        let near = (0..g.n())
-            .step_by(step)
-            .min_by(|a, b| to(g.pos[*a]).distance_sq(m).total_cmp(&to(g.pos[*b]).distance_sq(m)));
-        if let Some(i) = near.filter(|i| to(g.pos[*i]).distance(m) < 30.0) {
-            win.cursor = Some(g.dist(i));
+    let refer = |i: usize| kind.at(r, i);
+    let (mut lo, mut hi) = (a..=b).fold((f32::MAX, f32::MIN), |(lo, hi), i| {
+        (lo.min(mine(i)).min(refer(i)), hi.max(mine(i)).max(refer(i)))
+    });
+    match kind {
+        Kind::Throttle | Kind::Brake => (lo, hi) = (-3.0, 103.0),
+        Kind::Gear => (lo, hi) = (lo - 0.5, hi + 0.5),
+        _ => {
+            let pad = ((hi - lo) * 0.08).max(if kind == Kind::Delta { 0.02 } else { 1.0 });
+            (lo, hi) = (lo - pad, hi + pad);
         }
     }
-}
-
-/// Circuito com as curvas numeradas e o tempo de cada uma. Devolve a curva clicada.
-pub fn circuit_map(
-    ui: &mut Ui,
-    size: Vec2,
-    g: &Grid,
-    corners: &[Corner],
-    losses: Option<&[f32]>,
-    selected: Option<usize>,
-) -> Option<usize> {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let p = ui.painter().with_clip_rect(rect);
-    if !g.has_pos() {
-        p.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "Este jogo não informou a posição do carro",
-            FontId::proportional(13.0),
-            INK2,
-        );
-        return None;
-    }
-    let mut bb = Rect::NOTHING;
-    g.pos.iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
-    let big = losses.is_some();
-    let inner = rect.shrink2(if big { vec2(84.0, 44.0) } else { vec2(26.0, 24.0) });
-    let k = (inner.width() / bb.width().max(1.0)).min(inner.height() / bb.height().max(1.0));
-    let to = |q: [f32; 3]| inner.center() + (pos2(q[0], q[2]) - bb.center()) * k;
-    let step = (g.n() / 700).max(1);
-    let mut path: Vec<Pos2> = g.pos.iter().step_by(step).map(|q| to(*q)).collect();
-    path.push(to(g.pos[0]));
-    let width = if big { 14.0 } else { 8.0 };
-    p.add(Shape::line(path.clone(), Stroke::new(width, MINE)));
-    p.add(Shape::line(path.clone(), Stroke::new(width - 5.0, AXIS)));
-
-    let normal = |i: usize| {
-        let d = to(g.pos[(i + 5).min(g.n() - 1)]) - to(g.pos[i.saturating_sub(5)]);
-        if d.length() > 0.01 {
-            d.normalized().rot90()
-        } else {
-            vec2(0.0, 1.0)
-        }
+    let plot = w - LEFT;
+    let x = |d: f32| LEFT + ((d - span.0) / (span.1 - span.0)) as f64 * plot;
+    let y = |v: f32| h - ((v - lo) / (hi - lo)) as f64 * h;
+    let step = ((b - a) / (plot as usize).max(100)).max(1);
+    let line = |f: &dyn Fn(usize) -> f32| path((a..=b).step_by(step).map(|i| (x(r.dist(i)), y(f(i)))));
+    let (m, rr) = (line(&mine), line(&refer));
+    let area = (kind == Kind::Delta).then(|| format!("{m}L{:.1} {:.1}L{LEFT} {:.1}Z", w, y(0.0), y(0.0)));
+    let marks = match kind {
+        Kind::Throttle | Kind::Brake => vec![0.0, 50.0, 100.0],
+        Kind::Gear => ticks(lo, hi, 4).into_iter().filter(|v| v.fract() == 0.0).collect(),
+        _ => ticks(lo, hi, if h > 100.0 { 5 } else { 3 }),
     };
-    for c in corners {
-        let (q, n) = (to(g.pos[c.seg.0]), normal(c.seg.0) * width * 0.5);
-        p.line_segment([q - n, q + n], Stroke::new(3.0, INK));
-    }
-
-    let radius = if big { 11.0 } else { 8.0 };
-    let font = FontId::proportional(14.0);
-    let mut taken: Vec<Rect> = Vec::new();
-    let mut clicked = None;
-    for (i, c) in corners.iter().enumerate() {
-        let q = to(g.pos[c.apex]);
-        let out = normal(c.apex) * if c.right { 1.0 } else { -1.0 };
-        // O tempo fica ao lado do círculo, à esquerda ou à direita.
-        let label = |at: Pos2, left: bool| {
-            let r = Rect::from_center_size(at, Vec2::splat(radius * 2.0));
-            match (big, left) {
-                (false, _) => r,
-                (_, true) => Rect::from_min_max(r.min - vec2(52.0, 0.0), r.max),
-                _ => Rect::from_min_max(r.min, r.max + vec2(52.0, 0.0)),
+    // Na volta inteira, uma divisa fina em cada curva.
+    let corners = c.corners.iter().filter(|k| k.seg.0 > a && k.seg.0 < b);
+    rsx! {
+        svg { class: "absolute inset-0 overflow-visible", width: "{w}", height: "{h}",
+            if let Some((p, q)) = focus.map(|(p, q)| (p.max(span.0), q.min(span.1))).filter(|(p, q)| p < q) {
+                rect { x: "{x(p):.1}", y: "0", width: "{(x(q) - x(p)).max(1.0):.1}", height: "{h}", fill: "var(--destructive)", opacity: "0.12" }
             }
-        };
-        // Escolhe a posição que menos cobre a pista e os outros rótulos.
-        let clash = |(at, left): (Pos2, bool)| {
-            let r = label(at, left);
-            let road = path.iter().filter(|q| r.expand(3.0).contains(**q)).count();
-            let others = taken.iter().filter(|t| t.intersects(r)).count();
-            road * 4 + others * 60 + if rect.contains_rect(r) { 0 } else { 200 }
-        };
-        let gap = radius + width;
-        let mut options = Vec::new();
-        for m in [1.0f32, 1.5, -1.0, 2.1, -1.5, -2.1, 2.8] {
-            for turn in [0.0f32, 0.7, -0.7] {
-                let at = q + emath::Rot2::from_angle(turn) * out * gap * m;
-                options.extend([(at, out.x * m < -0.3), (at, out.x * m >= -0.3)]);
+            for v in marks {
+                line { x1: "{LEFT}", x2: "{w}", y1: "{y(v):.1}", y2: "{y(v):.1}", stroke: "var(--grid)" }
+                text {
+                    x: "{LEFT - 8.0}",
+                    y: "{y(v) + 4.0:.1}",
+                    text_anchor: "end",
+                    font_size: "11",
+                    fill: "var(--muted-foreground)",
+                    if kind == Kind::Delta { "{v:+.2}" } else { "{v:.0}" }
+                }
             }
-        }
-        let (at, left) = options.into_iter().min_by_key(|o| clash(*o)).unwrap();
-        let area = label(at, left);
-        taken.push(area);
-        let hover = resp.hover_pos().is_some_and(|m| area.expand(3.0).contains(m));
-        let loss = losses.map(|l| l[i]);
-        let (fill, ink) = match loss {
-            Some(l) if l.abs() < 0.0005 => (AXIS, INK),
-            Some(l) if l > 0.0 => (BAD, INK),
-            Some(_) => (GOOD, INK),
-            None if selected == Some(i) => (GOOD, INK),
-            None => (INK, PAGE),
-        };
-        if hover {
-            p.circle_filled(at, radius + 4.0, fill.gamma_multiply(0.4));
-            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if resp.clicked() {
-                clicked = Some(i);
+            for k in corners {
+                line { x1: "{x(r.dist(k.seg.0)):.1}", x2: "{x(r.dist(k.seg.0)):.1}", y1: "0", y2: "{h}", stroke: "var(--grid)" }
             }
-        }
-        p.circle(at, radius, fill, Stroke::new(1.5, PAGE));
-        p.text(
-            at,
-            Align2::CENTER_CENTER,
-            i + 1,
-            FontId::proportional(if big { 12.0 } else { 10.0 }),
-            ink,
-        );
-        if let Some(l) = loss {
-            let (align, x) = if left {
-                (Align2::RIGHT_CENTER, -radius - 5.0)
+            if let Some(d) = area {
+                path { d: "{d}", fill: "var(--mine)", opacity: "0.15" }
             } else {
-                (Align2::LEFT_CENTER, radius + 5.0)
-            };
-            p.text(at + vec2(x, 0.0), align, format!("{l:+.3}"), font.clone(), gap_color(l));
+                path { d: "{rr}", fill: "none", stroke: "var(--reference)", stroke_width: "2", stroke_linejoin: "round" }
+            }
+            path { d: "{m}", fill: "none", stroke: "var(--mine)", stroke_width: "2", stroke_linejoin: "round" }
         }
     }
-    if let Some(c) = selected.and_then(|i| corners.get(i)) {
-        let mut b = Rect::NOTHING;
-        g.pos[c.seg.0..=c.seg.1].iter().for_each(|q| b.extend_with(to(*q)));
-        p.rect_stroke(b.expand(9.0), 2, Stroke::new(2.0, GOOD_TEXT), StrokeKind::Outside);
-    }
-    clicked
 }
 
-/// As duas linhas em um trecho, vistas de cima, com cada carro na sua posição.
-pub fn line_map(ui: &mut Ui, size: Vec2, mine: (&Grid, f32), reference: (&Grid, f32), span: (f32, f32)) {
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let p = ui.painter().with_clip_rect(rect);
-    if !mine.0.has_pos() || !reference.0.has_pos() {
-        p.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "Sem a posição do carro nesta volta",
-            FontId::proportional(13.0),
-            INK2,
-        );
-        return;
+/// Evolução dos tempos da sessão, com a referência tracejada. Clicar escolhe a volta.
+#[component]
+pub fn LapTimes(laps: Vec<LapMeta>, mine: i64, reference: f32, on_pick: EventHandler<i64>) -> Element {
+    let (w, measure) = use_width(480.0);
+    let w = w();
+    const H: f64 = 150.0;
+    const L: f64 = 62.0;
+    let good = laps.iter().filter(|m| !m.pit).map(|m| m.time);
+    let best = good.fold(f32::INFINITY, f32::min);
+    let best = if best.is_finite() { best } else { laps[0].time };
+    // Uma volta de boxes ou com rodada não pode achatar as outras: ela encosta no topo.
+    let top = laps.iter().map(|m| m.time).fold(best, f32::max).min(best * 1.08);
+    let (lo, hi) = (best.min(reference), top.max(reference));
+    let pad = ((hi - lo) * 0.12).max(0.15);
+    let (lo, hi) = (lo - pad, hi + pad);
+    let y = |t: f32| H - 8.0 - ((t.min(top + pad * 0.5) - lo) / (hi - lo)) as f64 * (H - 16.0);
+    let step = (w - L - 24.0) / (laps.len().max(2) - 1) as f64;
+    let at: Vec<(f64, f64)> = laps
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (L + 12.0 + i as f64 * step, y(m.time)))
+        .collect();
+    rsx! {
+        div { onresize: measure,
+            svg { width: "{w}", height: "{H + 20.0}", class: "block overflow-visible",
+                for t in ticks(lo, hi, 4) {
+                    line { x1: "{L}", x2: "{w}", y1: "{y(t):.1}", y2: "{y(t):.1}", stroke: "var(--grid)" }
+                    text { x: "{L - 8.0}", y: "{y(t) + 4.0:.1}", text_anchor: "end", font_size: "11", fill: "var(--muted-foreground)", {fmt_time(t).trim_end_matches("00").to_string()} }
+                }
+                line { x1: "{L}", x2: "{w}", y1: "{y(reference):.1}", y2: "{y(reference):.1}", stroke: "var(--reference)", stroke_width: "2", stroke_dasharray: "5 5" }
+                path { d: "{path(at.iter().copied())}", fill: "none", stroke: "var(--mine)", stroke_width: "2", opacity: "0.5" }
+                for ((x , y) , m) in at.iter().copied().zip(laps.iter().cloned()) {
+                    g { key: "{m.id}", class: "cursor-pointer", onclick: move |_| on_pick.call(m.id),
+                        circle { cx: "{x:.1}", cy: "{y:.1}", r: "15", fill: "transparent" }
+                        if m.id == mine {
+                            circle { cx: "{x:.1}", cy: "{y:.1}", r: "9", fill: "var(--mine)", opacity: "0.3" }
+                        }
+                        circle {
+                            cx: "{x:.1}",
+                            cy: "{y:.1}",
+                            r: "5",
+                            fill: if m.clean() { "var(--mine)" } else { "var(--card)" },
+                            stroke: "var(--mine)",
+                            stroke_width: "2",
+                        }
+                        text { x: "{x:.1}", y: "{H + 14.0}", text_anchor: "middle", font_size: "11", fill: "var(--muted-foreground)", "{m.lap_number}" }
+                        title { "Volta {m.lap_number}: {fmt_time(m.time)}" }
+                    }
+                }
+            }
+        }
     }
-    let cut = |g: &Grid| (g.idx(span.0), g.idx(span.1));
-    let mut bb = Rect::NOTHING;
-    for g in [mine.0, reference.0] {
-        let (a, b) = cut(g);
-        g.pos[a..=b].iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
-    }
-    let inner = rect.shrink(22.0);
-    let k = (inner.width() / bb.width().max(1.0)).min(inner.height() / bb.height().max(1.0));
-    let to = |q: [f32; 3]| inner.center() + (pos2(q[0], q[2]) - bb.center()) * k;
-    let trace = |g: &Grid, extra: f32| -> Vec<Pos2> {
-        let (a, b) = (g.idx(span.0 - extra), g.idx(span.1 + extra));
-        g.pos[a..=b].iter().map(|q| to(*q)).collect()
-    };
-    // Largura aproximada: os jogos não publicam as bordas da pista.
-    let road = (12.0 * k).max(8.0);
-    p.add(Shape::line(trace(reference.0, 80.0), Stroke::new(road + 3.0, AXIS)));
-    p.add(Shape::line(trace(reference.0, 80.0), Stroke::new(road, RAISED)));
-    for ((g, d), color) in [(reference, REF), (mine, MINE)] {
-        p.add(Shape::line(trace(g, 0.0), Stroke::new(2.5, color)));
-        p.circle(to(g.pos[g.idx(d)]), 6.0, color, Stroke::new(2.0, PAGE));
-    }
-}
-
-/// Barra de pedal vertical ou horizontal, sem animação: precisa refletir o instante.
-pub fn meter(p: &Painter, r: Rect, v: f32, color: Color32) {
-    p.rect_filled(r, 3, RAISED);
-    let v = v.clamp(0.0, 1.0);
-    let f = if r.width() > r.height() {
-        Rect::from_min_size(r.min, vec2(r.width() * v, r.height()))
-    } else {
-        Rect::from_min_max(pos2(r.left(), r.bottom() - r.height() * v), r.max)
-    };
-    p.rect_filled(f, 3, color);
 }

@@ -1,235 +1,167 @@
 use super::*;
-use crate::app::Confirm;
-use anyhow::Result;
-use sra_core::service::Live;
-use sra_core::setups::{self, Setup};
-use sra_core::storage::Db;
-use std::path::PathBuf;
+use icons::{FolderOpen, Trash2, Upload};
+use sra_core::setups::{Setup, guess_track, known_tracks};
 
-#[derive(Default)]
-pub struct SetupsView {
-    pub list: Vec<Setup>,
-    filter: Option<Sim>,
-    search: String,
-    /// (id, carro, pista) em edição.
-    edit: Option<(i64, String, String)>,
-}
-
-impl SetupsView {
-    pub fn delete(&mut self, db: &Db, id: i64) -> Result<()> {
-        if let Some(s) = self.list.iter().find(|s| s.id == id) {
-            // Só a cópia da biblioteca; o que já foi instalado no jogo permanece.
-            if s.file.starts_with(library()) && s.file.exists() {
-                std::fs::remove_file(&s.file)?;
-            }
-        }
-        db.delete_setup(id)?;
-        self.list = db.setups()?;
-        Ok(())
-    }
-}
-
-fn library() -> PathBuf {
-    sra_core::data_dir().join("setups")
-}
-
-pub fn import(app: &mut App, paths: Vec<PathBuf>, hint: Option<Sim>) {
-    for p in paths {
-        let r = setups::import(&p, hint, &app.roots, &library());
-        let Some(found) = app.check(r) else { continue };
-        let total = found.len();
-        let mut installed = 0;
-        for mut s in found {
-            if app.settings.auto_install && s.missing().is_none() {
-                let r = setups::install(&mut s, &app.roots);
-                installed += app.check(r).is_some() as usize;
-            }
-            let r = app.db.save_setup(&mut s);
-            app.check(r);
-        }
-        app.info(format!("{total} setup(s) importado(s), {installed} instalado(s)"));
-    }
-    let r = app.db.setups();
-    app.setups.list = app.check(r).unwrap_or_default();
-}
-
-/// Importa o que aparecer de novo na pasta vigiada.
-pub fn watch(app: &mut App) {
-    let Some(dir) = app.settings.watch_dir.clone() else {
-        return;
-    };
-    let r = sra_core::settings::new_setups(&app.db, &dir, &app.roots);
-    let found = app.check(r).unwrap_or_default();
-    if !found.is_empty() {
-        import(app, found, None);
-    }
-}
-
-pub fn show(app: &mut App, ui: &mut Ui, live: &Live) {
-    title(
-        ui,
-        "Setups",
-        "Importe arquivos ou zips que você baixou; o app reconhece jogo, carro e pista e instala na pasta certa.",
-    );
-    ui.horizontal(|ui| {
-        if ui.button("Importar arquivos…").clicked()
-            && let Some(p) = rfd::FileDialog::new()
-                .add_filter("Setups", &["svm", "ini", "carsetup", "zip"])
-                .pick_files()
-        {
-            import(app, p, None);
-        }
-        if ui.button("Importar pasta…").clicked()
-            && let Some(p) = rfd::FileDialog::new().pick_folder()
-        {
-            import(app, vec![p], None);
-        }
-        if ui
-            .button("Importar para AMS2…")
-            .on_hover_text("Os setups do AMS2 não se identificam, então é preciso dizer que são dele")
-            .clicked()
-            && let Some(p) = rfd::FileDialog::new().pick_files()
-        {
-            import(app, p, Some(Sim::Ams2));
-        }
-        ui.separator();
-        ComboBox::from_id_salt("sf")
-            .selected_text(app.setups.filter.map_or("Todos os jogos", |s| s.label()))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut app.setups.filter, None, "Todos os jogos");
-                for s in Sim::GAMES {
-                    ui.selectable_value(&mut app.setups.filter, Some(s), s.label());
-                }
-            });
-        ui.add(
-            TextEdit::singleline(&mut app.setups.search)
-                .hint_text("Buscar carro, pista ou nome")
-                .desired_width(220.0),
-        );
-    });
-    if app.setups.list.is_empty() {
-        return empty(
-            ui,
-            "Sua biblioteca está vazia",
-            "Arraste setups ou zips para esta janela, ou ligue a pasta vigiada em Configurações.",
-        );
-    }
-    let q = app.setups.search.to_lowercase();
+#[component]
+pub fn View() -> Element {
+    let mut app = use_app();
+    let mut sim = use_signal(String::new);
+    let mut search = use_signal(String::new);
+    let mut edit = use_signal(|| None::<(i64, String, String)>);
+    let all = app.setups.read().clone();
+    let empty = all.is_empty();
+    let live = app.live.read();
     let now = live.frame.as_ref().zip(live.sim);
-    let matches_now = |s: &Setup| {
+    let here = |s: &Setup| {
         now.is_some_and(|(f, sim)| {
-            s.sim == sim
-                && !s.track.is_empty()
-                && setups::guess_track(&f.track, std::slice::from_ref(&s.track)).is_some()
+            s.sim == sim && !s.track.is_empty() && guess_track(&f.track, std::slice::from_ref(&s.track)).is_some()
         })
     };
-    let mut rows: Vec<Setup> = app
-        .setups
-        .list
-        .iter()
-        .filter(|s| app.setups.filter.is_none_or(|f| f == s.sim))
+    let q = search().to_lowercase();
+    let mut rows: Vec<(bool, Setup)> = all
+        .into_iter()
+        .filter(|s| sim().is_empty() || s.sim.code() == sim())
         .filter(|s| format!("{} {} {}", s.name, s.car, s.track).to_lowercase().contains(&q))
-        .cloned()
+        .map(|s| (here(&s), s))
         .collect();
-    rows.sort_by_key(|s| !matches_now(s));
-    ScrollArea::vertical().show(ui, |ui| {
-        for mut s in rows {
-            card(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&s.name).strong());
-                    if matches_now(&s) {
-                        ui.label(RichText::new("para a pista atual").color(GOOD_TEXT));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Excluir").clicked() {
-                            app.confirm = Some((
-                                format!("Excluir {} da biblioteca? A cópia instalada no jogo permanece.", s.name),
-                                Confirm::Setup(s.id),
-                            ));
+    rows.sort_by_key(|r| !r.0);
+    let games = std::iter::once((String::new(), "Todos os jogos".to_string()))
+        .chain(Sim::GAMES.map(|s| (s.code().to_string(), s.label().to_string())))
+        .collect::<Vec<_>>();
+    let or = |v: &str| if v.is_empty() { "?".to_string() } else { v.to_string() };
+    rsx! {
+        div { class: "flex flex-col gap-6",
+            Title { title: "Setups", sub: "Importe arquivos ou zips que você baixou; o app reconhece jogo, carro e pista e instala na pasta certa.",
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    title: "Os setups do AMS2 não se identificam, então é preciso dizer que são dele",
+                    onclick: move |_| if let Some(p) = rfd::FileDialog::new().pick_files() { app.import_setups(p, Some(Sim::Ams2)) },
+                    "Importar para AMS2…"
+                }
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    onclick: move |_| if let Some(p) = rfd::FileDialog::new().pick_folder() { app.import_setups(vec![p], None) },
+                    FolderOpen { class: "size-4" }
+                    "Importar pasta…"
+                }
+                Button {
+                    size: ButtonSize::Sm,
+                    onclick: move |_| {
+                        let d = rfd::FileDialog::new().add_filter("Setups", &["svm", "ini", "carsetup", "zip"]);
+                        if let Some(p) = d.pick_files() {
+                            app.import_setups(p, None);
                         }
-                        if ui.button("Editar").clicked() {
-                            app.setups.edit = Some((s.id, s.car.clone(), s.track.clone()));
-                        }
-                        let b = ui.add_enabled(
-                            s.missing().is_none(),
-                            Button::new(if s.installed.is_some() {
-                                "Reinstalar"
-                            } else {
-                                "Instalar"
-                            }),
-                        );
-                        if b.on_disabled_hover_text("Edite e informe o que falta").clicked() {
-                            let r = setups::install(&mut s, &app.roots);
-                            if let Some(to) = app.check(r) {
-                                save(app, &mut s);
-                                app.info(format!("Instalado em {}", to.display()));
+                    },
+                    Upload { class: "size-4" }
+                    "Importar arquivos…"
+                }
+            }
+            if empty {
+                Empty { title: "Sua biblioteca está vazia", hint: "Arraste setups ou zips para esta janela, ou ligue a pasta vigiada em Configurações." }
+            } else {
+                div { class: "flex gap-3",
+                    div { class: "w-56", Select { value: sim(), options: games, on_change: move |v| sim.set(v) } }
+                    div { class: "w-80", Input { value: search(), placeholder: "Buscar carro, pista ou nome", on_change: move |v| search.set(v) } }
+                }
+                div { class: "flex flex-col gap-3",
+                    for (now , s) in rows {
+                        Card { key: "{s.id}", class: "gap-3 py-4",
+                            CardContent { class: "flex items-center gap-4 px-5",
+                                SimBadge { sim: s.sim }
+                                div { class: "min-w-0 flex-1",
+                                    div { class: "flex items-center gap-2",
+                                        span { class: "truncate font-medium", "{s.name}" }
+                                        if now {
+                                            Badge { variant: BadgeVariant::Success, "Para a pista atual" }
+                                        }
+                                    }
+                                    p { class: "truncate text-sm text-muted-foreground", "{or(&s.car)} · {or(&s.track)}" }
+                                    match (s.missing(), &s.installed) {
+                                        (Some(m), _) => rsx! { p { class: "text-xs text-warning-dark", "Falta informar: {m}" } },
+                                        (_, Some(p)) => rsx! { p { class: "truncate text-xs text-muted-foreground", "Instalado em {p.display()}" } },
+                                        _ => rsx! { p { class: "text-xs text-muted-foreground", "Não instalado" } },
+                                    }
+                                }
+                                Button {
+                                    variant: ButtonVariant::Ghost,
+                                    size: ButtonSize::Sm,
+                                    onclick: {
+                                        let v = (s.id, s.car.clone(), s.track.clone());
+                                        move |_| edit.set(Some(v.clone()))
+                                    },
+                                    "Editar"
+                                }
+                                Button {
+                                    variant: ButtonVariant::Outline,
+                                    size: ButtonSize::Sm,
+                                    disabled: s.missing().is_some(),
+                                    onclick: {
+                                        let s = s.clone();
+                                        move |_| app.install(s.clone())
+                                    },
+                                    if s.installed.is_some() { "Reinstalar" } else { "Instalar" }
+                                }
+                                Button {
+                                    variant: ButtonVariant::Ghost,
+                                    size: ButtonSize::IconSm,
+                                    aria_label: "Excluir setup",
+                                    title: "Excluir",
+                                    onclick: {
+                                        let (id, name) = (s.id, s.name.clone());
+                                        move |_| {
+                                            let t = format!("Excluir {name} da biblioteca? A cópia instalada no jogo permanece.");
+                                            app.confirm.set(Some((t, Act::Setup(id))));
+                                        }
+                                    },
+                                    Trash2 { class: "size-4" }
+                                }
                             }
                         }
-                    });
-                });
-                let or = |v: &str| if v.is_empty() { "?".to_string() } else { v.to_string() };
-                ui.label(dim(format!(
-                    "{} · carro: {} · pista: {}",
-                    s.sim.label(),
-                    or(&s.car),
-                    or(&s.track)
-                )));
-                match (&s.installed, s.missing()) {
-                    (_, Some(m)) => ui.label(RichText::new(format!("Falta informar: {m}")).color(WARN)),
-                    (Some(p), _) => ui.label(dim(format!("Instalado em {}", p.display())).small()),
-                    _ => ui.label(dim("Não instalado").small()),
-                };
-                if app.setups.edit.as_ref().is_some_and(|e| e.0 == s.id) {
-                    editor(app, ui, &mut s);
-                }
-            });
-        }
-    });
-}
-
-fn editor(app: &mut App, ui: &mut Ui, s: &mut Setup) {
-    let known = setups::known_tracks(s.sim, &app.roots);
-    let Some((_, car, track)) = &mut app.setups.edit else {
-        return;
-    };
-    let mut done = None;
-    ui.horizontal(|ui| {
-        ui.label("Carro");
-        ui.add(TextEdit::singleline(car).desired_width(200.0));
-        ui.label("Pista");
-        ui.add(TextEdit::singleline(track).desired_width(200.0));
-        if !known.is_empty() {
-            ComboBox::from_id_salt("pistas")
-                .selected_text("Escolher")
-                .height(300.0)
-                .show_ui(ui, |ui| {
-                    for k in &known {
-                        if ui.selectable_label(track == k, k).clicked() {
-                            *track = k.clone();
-                        }
                     }
-                });
+                }
+            }
         }
-        if ui.button("Salvar").clicked() {
-            done = Some(true);
+        if let Some((id , car , track)) = edit() {
+            Dialog { title: "Editar setup", on_close: move |_| edit.set(None),
+                div { class: "grid grid-cols-2 gap-3",
+                    Input { value: car.clone(), placeholder: "Carro", on_change: move |v| if let Some(e) = edit.write().as_mut() { e.1 = v } }
+                    Input { value: track.clone(), placeholder: "Pista", on_change: move |v| if let Some(e) = edit.write().as_mut() { e.2 = v } }
+                }
+                if let Some(s) = app.setups.peek().iter().find(|s| s.id == id) {
+                    Known { sim: s.sim, value: track.clone(), on_pick: move |v| if let Some(e) = edit.write().as_mut() { e.2 = v } }
+                }
+                div { class: "flex justify-end",
+                    Button {
+                        onclick: move |_| {
+                            let found = app.setups.peek().iter().find(|s| s.id == id).cloned();
+                            if let Some(mut s) = found {
+                                (s.car, s.track) = (car.trim().to_string(), track.trim().to_string());
+                                app.save_setup(s);
+                            }
+                            edit.set(None);
+                        },
+                        "Salvar"
+                    }
+                }
+            }
         }
-        if ui.button("Cancelar").clicked() {
-            done = Some(false);
-        }
-    });
-    if done == Some(true) {
-        (s.car, s.track) = (car.trim().to_string(), track.trim().to_string());
-        save(app, s);
-    }
-    if done.is_some() {
-        app.setups.edit = None;
     }
 }
 
-fn save(app: &mut App, s: &mut Setup) {
-    let r = app.db.save_setup(s);
-    app.check(r);
-    let r = app.db.setups();
-    app.setups.list = app.check(r).unwrap_or_default();
+/// As pistas que o jogo já conhece, para não errar o nome da pasta.
+#[component]
+fn Known(sim: Sim, value: String, on_pick: EventHandler<String>) -> Element {
+    let app = use_app();
+    let known = use_hook(|| known_tracks(sim, &app.roots()));
+    if known.is_empty() {
+        return rsx! {};
+    }
+    let first = (String::new(), "Escolher uma pista do jogo".to_string());
+    let options: Vec<_> = std::iter::once(first)
+        .chain(known.iter().map(|k| (k.clone(), k.clone())))
+        .collect();
+    let value = if known.contains(&value) { value } else { String::new() };
+    rsx! { Select { value, options, on_change: move |v| on_pick.call(v) } }
 }

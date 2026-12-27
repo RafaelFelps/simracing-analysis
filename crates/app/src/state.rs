@@ -145,8 +145,8 @@ pub struct App {
     /// Esperando a nova combinação de teclas; o atalho antigo fica sem efeito.
     pub capturing: Signal<bool>,
     key: CopyValue<Arc<Mutex<Hotkey>>>,
-    /// Data dos executáveis ao abrir, para notar uma atualização com o app aberto.
-    built: CopyValue<[Option<SystemTime>; 2]>,
+    /// Data do executável ao abrir, para notar uma atualização com o app aberto.
+    built: CopyValue<Option<SystemTime>>,
 }
 
 pub fn use_app() -> App {
@@ -208,7 +208,7 @@ pub fn provide(db: Db) -> App {
         shown: Signal::new(None),
         capturing: Signal::new(false),
         key: CopyValue::new(key),
-        built: CopyValue::new(dates()),
+        built: CopyValue::new(exe_date()),
     };
     // Um app fechado no meio da edição deixaria o overlay cobrindo a tela.
     if app.overlay_cfg().moving && !overlay_taken() {
@@ -619,15 +619,13 @@ impl App {
         if overlay_taken() {
             return self.error("O overlay já foi ligado por outro app aberto.");
         }
-        // O overlay sairia de outra versão, e as configurações não bateriam.
-        if *self.built.read() != dates() {
+        // O overlay é este mesmo executável em outro processo: sairia de outra versão.
+        if *self.built.read() != exe_date() {
             return self.error("O app foi atualizado. Feche e abra de novo para usar o overlay.");
         }
         self.edit_cfg(|c| c.hidden = false);
-        // O overlay continua sendo o do app atual, que fica na mesma pasta.
-        let Some(exe) = overlay_exe().filter(|p| p.exists()) else {
-            return self.error("Não achei o simracing-analysis.exe nesta pasta. O overlay faz parte dele.");
-        };
+        let exe = std::env::current_exe().map_err(Into::into);
+        let Some(exe) = self.check(exe) else { return };
         let mut c = Command::new(exe);
         c.arg("--overlay");
         if *self.demo.peek() {
@@ -654,14 +652,8 @@ fn overlay_taken() -> bool {
     Turn::taken(&sra_core::data_dir(), overlay::LOCK)
 }
 
-fn overlay_exe() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    Some(exe.with_file_name("simracing-analysis.exe"))
-}
-
-fn dates() -> [Option<SystemTime>; 2] {
-    let date = |p: Option<PathBuf>| std::fs::metadata(p?).ok()?.modified().ok();
-    [date(std::env::current_exe().ok()), date(overlay_exe())]
+fn exe_date() -> Option<SystemTime> {
+    std::fs::metadata(std::env::current_exe().ok()?).ok()?.modified().ok()
 }
 
 /// (voltas, outros)

@@ -28,7 +28,7 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 - **Curva a curva**: traçado, gráficos, tempo da curva em cada volta da sessão e o Timekiller, que aponta a causa da perda. Sua volta e a referência podem ser trocadas em qualquer tela.
 - **Coaching**: transforma as 3 piores curvas em etapas com meta; as voltas seguintes contam sozinhas.
 - **Guia de pista**: guias prontos, curva a curva, para estudar antes de correr: todas as pistas do LMU e do AC EVO e 36 das 66 do AMS2. Depois da primeira volta limpa, entram também os seus números. Cada guia mostra as fontes e avisa quando não foi conferido com um guia publicado. 47 pistas têm mapa, com as curvas numeradas quando a posição é segura.
-- **Reprodução em 3D**: os dois carros, em uma BMW M4 GT3 com a cor de cada volta, em perseguição, vista de cima ou onboard, por distância ou por tempo, com as linhas coloridas pelos pedais se quiser. É reconstruída da telemetria.
+- **Reprodução em 3D**: os dois carros, em uma BMW M4 GT3 com a cor de cada volta, em perseguição, vista de cima ou onboard, no mesmo ponto da pista ou no mesmo instante, com as linhas coloridas pelos pedais se quiser. É reconstruída da telemetria.
 - **Overlay**: diferença ao vivo, próxima curva, pedais em barra e em linha, volante, mini mapa, pneus (temperatura e pressão), combustível (voltas restantes e consumo) e tempos de volta. Cada widget é arrastado, redimensionado e fixado onde você quiser (botão **Configurar overlay**, ou a engrenagem que aparece ao passar o mouse sobre um widget). **Ctrl+Alt+O** mostra e oculta; o atalho pode ser trocado.
 - **Comparar com outros pilotos**: no LMU e no AMS2, guarda a volta do rival mais rápido de cada categoria em cada sessão (no LMU: Hypercar, LMP2, LMP2 ELMS, LMP3, GTE, GT3 e Innovative). Voltas também podem ser trocadas em arquivos `.srlap`.
 - **Setup Manager**: importa arquivos, pastas e zips, reconhece jogo, carro e pista, e instala na pasta certa com backup.
@@ -56,21 +56,13 @@ O instalador não tem assinatura digital, então o Windows pode avisar que o edi
 
 ## Compilar
 
-Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
+A interface usa o WebView2, que já vem no Windows 11. Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
 
 ```powershell
 cargo run --release -p simracing-analysis
 ```
 
-### Interface nova
-
-`crates/ui` é uma segunda interface para o mesmo núcleo, feita com [Dioxus](https://dioxuslabs.com) e componentes da [rust-ui](https://rust-ui.com) (MIT), com a fonte [Inter](https://rsms.me/inter/) (OFL). Usa o mesmo histórico, a mesma gravação e o overlay do app atual, que precisa estar na mesma pasta. Tem tudo o que o app atual tem; a reprodução em 3D usa a placa de vídeo (WebGL). Com os dois abertos, só um grava e só um atende o atalho.
-
-```powershell
-cargo run --release -p simracing-analysis-ui
-```
-
-O CSS já vai pronto. Só é preciso gerá-lo de novo, com Node, ao mudar as classes: `npm ci` e `npm run css` em `crates/ui`.
+O CSS já vai pronto. Só é preciso gerá-lo de novo, com Node, ao mudar as classes: `npm ci` e `npm run css` em `crates/app`.
 
 Para gerar o instalador em `dist`, com [Inno Setup 6](https://jrsoftware.org/isdl.php) e Python: `powershell -ExecutionPolicy Bypass -File instalador\gerar.ps1`.
 
@@ -89,7 +81,8 @@ O diagnóstico mostra o que cada jogo aberto está publicando; é o primeiro pas
 ## Código
 
 - `crates/core`: leitores (`sims`), gravador, análise, coaching, setups e banco SQLite. Sem interface.
-- `crates/app`: interface em egui e o overlay, que é o mesmo executável em outro processo.
+- `crates/overlay`: o overlay, em [egui](https://github.com/emilk/egui). O app o abre em outro processo, com o mesmo executável e `--overlay`.
+- `crates/app`: a interface, em [Dioxus](https://dioxuslabs.com), com componentes da [rust-ui](https://rust-ui.com) (MIT) e a fonte [Inter](https://rsms.me/inter/) (OFL). O 3D usa a placa de vídeo, em WebGL.
 - [docs/telemetria.md](docs/telemetria.md): origem e particularidades de cada formato.
 
 As voltas ficam em `%APPDATA%\SimRacingAnalysis`. Licença MIT.

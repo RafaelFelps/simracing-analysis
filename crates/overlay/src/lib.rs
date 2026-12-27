@@ -4,8 +4,9 @@
 //! Cada widget tem posição e tamanho próprios. Fixado, a janela cobre só os widgets e
 //! deixa os cliques passarem; no modo de edição ela cobre a tela inteira.
 
-use crate::charts::meter;
-use crate::hotkey;
+mod hotkey;
+mod theme;
+
 use crate::theme::*;
 use eframe::egui::*;
 use sra_core::live::LiveRef;
@@ -394,7 +395,7 @@ impl eframe::App for Overlay {
             && let Some(dir) = self.shot.clone()
         {
             ctx.request_screenshot(move |img| {
-                let _ = crate::app::save_png(&dir.join("9-overlay.png"), &img);
+                let _ = save_png(&dir.join("9-overlay.png"), &img);
                 std::process::exit(0);
             });
         }
@@ -621,7 +622,7 @@ impl Overlay {
                 text(
                     pos2(b.right() - 12.0 * k, b.top() + 48.0 * k),
                     Align2::RIGHT_CENTER,
-                    crate::views::live::gear(f.gear),
+                    gear(f.gear),
                     40.0,
                     INK,
                 );
@@ -923,6 +924,35 @@ fn window_style(frame: &eframe::Frame, clickable: bool, editing: bool) {
             SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
         }
     }
+}
+
+/// Barra de pedal, sem animação: precisa refletir o instante.
+fn meter(p: &Painter, r: Rect, v: f32, color: Color32) {
+    p.rect_filled(r, 3, RAISED);
+    let v = v.clamp(0.0, 1.0);
+    let f = if r.width() > r.height() {
+        Rect::from_min_size(r.min, vec2(r.width() * v, r.height()))
+    } else {
+        Rect::from_min_max(pos2(r.left(), r.bottom() - r.height() * v), r.max)
+    };
+    p.rect_filled(f, 3, color);
+}
+
+fn gear(g: i32) -> String {
+    match g {
+        -1 => "R".into(),
+        0 => "N".into(),
+        g => g.to_string(),
+    }
+}
+
+fn save_png(path: &std::path::Path, img: &ColorImage) -> anyhow::Result<()> {
+    let f = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let mut e = png::Encoder::new(f, img.resolution()[0] as u32, img.resolution()[1] as u32);
+    e.set_color(png::ColorType::Rgba);
+    let bytes: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
+    e.write_header()?.write_image_data(&bytes)?;
+    Ok(())
 }
 
 #[cfg(test)]
