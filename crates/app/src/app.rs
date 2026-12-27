@@ -373,11 +373,14 @@ impl App {
             let r = self.db.reference_for(&m);
             let chosen = self.check(r).flatten().map(|l| l.meta.id).filter(|r| *r != id);
             self.ref_id = chosen.or_else(|| {
-                // De preferência uma volta limpa; na falta, qualquer uma que não seja de boxes.
+                // De preferência uma volta limpa e da mesma categoria; na falta, qualquer uma que não seja de boxes.
                 self.metas
                     .iter()
                     .filter(|o| o.id != id && o.same_track(&m) && !o.pit)
-                    .min_by(|a, b| a.valid.cmp(&b.valid).reverse().then(a.time.total_cmp(&b.time)))
+                    .min_by(|a, b| {
+                        let rank = |o: &LapMeta| (!o.valid, o.class != m.class);
+                        rank(a).cmp(&rank(b)).then(a.time.total_cmp(&b.time))
+                    })
                     .map(|o| o.id)
             });
             // Sem outra volta na pista, a tela abre comparando a volta com ela mesma.

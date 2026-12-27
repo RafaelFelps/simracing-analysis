@@ -18,6 +18,7 @@ const TELEM_SIZE: usize = 1888;
 const WHEEL: usize = 848;
 const WHEEL_SIZE: usize = 260;
 const MAX_CARS: usize = 104;
+const PACE_CAR: u8 = 8;
 const G: f32 = 9.81;
 
 /// `mLapDist` só atualiza a ~5 Hz; entre atualizações integra a velocidade.
@@ -98,6 +99,23 @@ fn session_name(n: i32) -> &'static str {
     }
 }
 
+/// Categoria do carro, na ordem de `IP_VehicleClass` do header do jogo. Um código novo,
+/// de uma atualização futura, cai no texto que o próprio jogo mostra.
+fn class_name(code: u8, text: String) -> String {
+    match code {
+        0 if !text.is_empty() => "Hypercar",
+        2 => "LMP2 ELMS",
+        3 => "LMP2",
+        4 => "LMP3",
+        5 => "GTE",
+        6 => "GT3",
+        7 => "Innovative",
+        PACE_CAR => "Safety car",
+        _ => return text,
+    }
+    .into()
+}
+
 fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
     let telem: HashMap<i32, usize> = (0..(p.u8(TELEMETRY) as usize).min(MAX_CARS))
         .map(|i| TELEM + i * TELEM_SIZE)
@@ -119,7 +137,7 @@ fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
             car: Some(p.str(t + 796, 30))
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| p.str(v + 36, 64)),
-            class: p.str(v + 200, 32),
+            class: class_name(p.u8(t + 826), p.str(v + 200, 32)),
             lap_number: p.i32(t + 20),
             lap_dist,
             lap_time: (et - p.raw_f64(t + 24)) as f32,
@@ -134,7 +152,9 @@ fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
             pos: p.f64x3(t + 160),
         };
         if !p.bool(v + 196) {
-            rivals.push(r);
+            if p.u8(t + 826) != PACE_CAR {
+                rivals.push(r);
+            }
             continue;
         }
         let acc = p.f64x3(t + 208);
@@ -187,6 +207,23 @@ mod tests {
 
     fn put(b: &mut [u8], off: usize, v: &[u8]) {
         b[off..off + v.len()].copy_from_slice(v);
+    }
+
+    #[test]
+    fn names_every_class() {
+        let name = |code, text: &str| class_name(code, text.into());
+        assert_eq!(name(0, "Hyper"), "Hypercar");
+        assert_eq!(name(7, "Innovative"), "Innovative");
+        assert_eq!((name(2, "x"), name(3, "x")), ("LMP2 ELMS".into(), "LMP2".into()));
+        assert_eq!(
+            (name(4, "x"), name(5, "x"), name(6, "x")),
+            ("LMP3".into(), "GTE".into(), "GT3".into())
+        );
+        // Categoria que o app ainda não conhece, ou jogo que não preencheu o campo.
+        assert_eq!(
+            (name(9, "Nova"), name(255, "GT3"), name(0, "")),
+            ("Nova".into(), "GT3".into(), String::new())
+        );
     }
 
     #[test]

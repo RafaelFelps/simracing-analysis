@@ -81,7 +81,8 @@ pub struct Recorder {
     prev_time: f32,
     pending: Option<Pending>,
     rivals: HashMap<i32, (Trace, f32)>,
-    best_rival: f32,
+    /// O melhor tempo de rival em cada categoria.
+    best_rival: HashMap<String, f32>,
     /// `Some(true)` se o eixo z do jogo precisa ser espelhado para o mapa.
     mirror: Option<bool>,
 }
@@ -97,7 +98,7 @@ impl Recorder {
             prev_time: 0.0,
             pending: None,
             rivals: HashMap::new(),
-            best_rival: f32::INFINITY,
+            best_rival: HashMap::new(),
             mirror: None,
         }
     }
@@ -120,7 +121,7 @@ impl Recorder {
             self.key = key;
             self.cur = None;
             self.rivals.clear();
-            self.best_rival = f32::INFINITY;
+            self.best_rival.clear();
         }
 
         let restarted = self.cur.as_ref().is_some_and(|c| f.lap_number < c.lap_number);
@@ -188,7 +189,8 @@ impl Recorder {
         out
     }
 
-    /// Guarda a volta do rival mais rápido da mesma classe na sessão.
+    /// Guarda a volta do rival mais rápido de cada categoria na sessão: sozinho na sua, o
+    /// piloto ainda tem com quem comparar.
     fn push_rivals(&mut self, f: &Frame) -> Vec<Lap> {
         let mut out = Vec::new();
         for r in &f.rivals {
@@ -198,13 +200,14 @@ impl Recorder {
                 .or_insert_with(|| (Trace::new(r.lap_number), r.last_lap));
             if trace.lap_number != r.lap_number {
                 let done = std::mem::replace(trace, Trace::new(r.lap_number));
-                let same_class = r.class == f.class;
-                if same_class && done.complete(f.track_length) && !done.pit && done.time < self.best_rival {
-                    self.best_rival = done.time;
+                let best = self.best_rival.get(&r.class).copied().unwrap_or(f32::INFINITY);
+                if done.complete(f.track_length) && !done.pit && done.time < best {
+                    self.best_rival.insert(r.class.clone(), done.time);
                     let mut lap = build(self.sim, f, &done, self.session_id);
                     lap.meta.kind = LapKind::Rival;
                     lap.meta.driver = r.driver.clone();
                     lap.meta.car = r.car.clone();
+                    lap.meta.class = r.class.clone();
                     lap.meta.fuel_used = 0.0;
                     if (r.last_lap - lap.meta.time).abs() < 0.5 && r.last_lap != *prev_last {
                         set_time(&mut lap, r.last_lap);
@@ -323,4 +326,65 @@ fn set_time(lap: &mut Lap, time: f32) {
     let (a, b) = (at(len / 3.0), at(len * 2.0 / 3.0));
     lap.meta.time = time;
     lap.meta.thirds = [a, b - a, time - b];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Db;
+
+    /// Sozinho na Innovative, contra dois GT3 e um Hypercar: guarda o melhor de cada categoria.
+    #[test]
+    fn keeps_the_fastest_rival_of_each_class() {
+        let car = |pace: f32| crate::demo::Driver::new(vec![(pace, None); 2]);
+        let mut me = car(0.90);
+        let mut others = [
+            ("GT3", "Lento", car(0.92)),
+            ("GT3", "Rápido", car(0.96)),
+            ("Hypercar", "Líder", car(1.0)),
+        ];
+        let mut rec = Recorder::new(Sim::Lmu);
+        let db = Db::memory().unwrap();
+        for _ in 0..60 * 160 {
+            let mut f = me.step(1.0 / 60.0);
+            f.class = "Innovative".into();
+            for (i, (class, driver, car)) in others.iter_mut().enumerate() {
+                let r = car.step(1.0 / 60.0);
+                f.rivals.push(RivalFrame {
+                    id: i as i32,
+                    driver: driver.to_string(),
+                    car: format!("Carro {class}"),
+                    class: class.to_string(),
+                    lap_number: r.lap_number,
+                    lap_dist: r.lap_dist,
+                    lap_time: r.lap_time,
+                    last_lap: r.last_lap,
+                    in_pits: false,
+                    speed: r.speed,
+                    throttle: r.throttle,
+                    brake: r.brake,
+                    steer: r.steer,
+                    gear: r.gear,
+                    rpm: r.rpm,
+                    pos: r.pos,
+                });
+            }
+            for mut lap in rec.push(&f) {
+                db.save_lap(&mut lap).unwrap();
+            }
+        }
+        let metas = db.metas().unwrap();
+        let mut rivals: Vec<_> = metas
+            .iter()
+            .filter(|m| m.kind == LapKind::Rival)
+            .map(|m| (m.class.as_str(), m.driver.as_str(), m.car.as_str()))
+            .collect();
+        rivals.sort();
+        assert_eq!(
+            rivals,
+            [("GT3", "Rápido", "Carro GT3"), ("Hypercar", "Líder", "Carro Hypercar")]
+        );
+        let own: Vec<_> = metas.iter().filter(|m| m.kind == LapKind::Own).collect();
+        assert!(!own.is_empty() && own.iter().all(|m| m.class == "Innovative"));
+    }
 }

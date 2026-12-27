@@ -64,7 +64,7 @@ pub fn show(app: &mut App, ui: &mut Ui, corner: Option<usize>) {
                 ui.set_width(inner);
                 let text = format!("Volta {}, {}", p.mine.lap_number, name);
                 ui.label(RichText::new(text).size(16.0).strong());
-                ui.label(dim(format!("{} · {}", p.mine.car, p.mine.track_name())).small());
+                ui.label(dim(format!("{} · {}", p.mine.car_name(), p.mine.track_name())).small());
                 if corner.is_some() {
                     ui.horizontal(|ui| {
                         let w = (inner - 8.0) / 2.0;

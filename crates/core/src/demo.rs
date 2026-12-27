@@ -134,7 +134,7 @@ impl Driver {
         Frame {
             track: "Autódromo Demo".into(),
             car: "Protótipo Demo".into(),
-            class: "Demo".into(),
+            class: String::new(),
             driver: "Piloto Demo".into(),
             session: "Treino".into(),
             track_length: self.track.len,

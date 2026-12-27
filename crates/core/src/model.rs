@@ -168,6 +168,10 @@ impl LapMeta {
         self.sim == o.sim && self.track == o.track && self.layout == o.layout
     }
 
+    pub fn car_name(&self) -> String {
+        car_label(&self.car, &self.class)
+    }
+
     pub fn track_name(&self) -> String {
         track_label(&self.track, &self.layout)
     }
@@ -175,6 +179,15 @@ impl LapMeta {
     /// Serve para análise e recordes: completa, válida e fora dos boxes.
     pub fn clean(&self) -> bool {
         self.valid && !self.pit
+    }
+}
+
+/// O carro com a categoria, nos jogos que a informam.
+pub fn car_label(car: &str, class: &str) -> String {
+    if class.is_empty() {
+        car.to_string()
+    } else {
+        format!("{car} ({class})")
     }
 }
 

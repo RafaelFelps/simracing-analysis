@@ -32,7 +32,7 @@ pub fn show(app: &mut App, ui: &mut Ui, live: &Live) {
             title(
                 ui,
                 &track_label(&f.track, &f.layout),
-                &format!("{} · {} · {}", sim.label(), f.car, f.session),
+                &format!("{} · {} · {}", sim.label(), car_label(&f.car, &f.class), f.session),
             )
         });
         if app.shared.demo.load(Relaxed) {

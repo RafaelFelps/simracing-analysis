@@ -199,7 +199,7 @@ fn filters(ui: &mut Ui, l: &mut ListView, all: &[Row], h: f32) {
             (l.track, l.class, l.car, l.kind) = (None, None, None, None);
         }
         choice(ui, "Circuito", &mut l.track, options(&|r| r.m.track_name()));
-        choice(ui, "Classe", &mut l.class, options(&|r| r.m.class.clone()));
+        choice(ui, "Categoria", &mut l.class, options(&|r| r.m.class.clone()));
         choice(ui, "Carro", &mut l.car, options(&|r| r.m.car.clone()));
         choice(ui, "Tipo de sessão", &mut l.kind, options(&|r| r.m.session.clone()));
         ui.label("Período");
@@ -225,7 +225,7 @@ fn filters(ui: &mut Ui, l: &mut ListView, all: &[Row], h: f32) {
 }
 
 fn choice(ui: &mut Ui, name: &str, value: &mut Option<String>, options: Vec<String>) {
-    // Jogos que não informam a classe deixariam uma caixa sem nada para escolher.
+    // Jogos que não informam a categoria deixariam uma caixa sem nada para escolher.
     if options.is_empty() {
         return;
     }
@@ -318,7 +318,7 @@ fn table(ui: &mut Ui, rows: &[&Row]) -> Option<i64> {
         badge(&p, Rect::from_center_size(at(28.0, 0.0), Vec2::splat(32.0)), s.m.sim);
         // Nomes longos param antes da coluna seguinte.
         let name = p.with_clip_rect(Rect::from_x_y_ranges(r.left()..=r.left() + kind - 8.0, r.y_range()));
-        for (y, t, size, c) in [(-8.0, s.m.track_name(), 15.0, INK), (10.0, s.m.car.clone(), 12.0, INK2)] {
+        for (y, t, size, c) in [(-8.0, s.m.track_name(), 15.0, INK), (10.0, s.m.car_name(), 12.0, INK2)] {
             name.text(at(66.0, y), Align2::LEFT_CENTER, t, FontId::proportional(size), c);
         }
         tag(&p, at(kind, 0.0), Align2::LEFT_CENTER, &s.m.session, AXIS);
@@ -370,7 +370,7 @@ fn cards(ui: &mut Ui, rows: &[&Row]) -> Option<i64> {
                     );
                 };
                 row(&name, 19.0, s.m.track_name(), 15.0, INK);
-                row(&p, 38.0, s.m.car.clone(), 13.0, INK2);
+                row(&p, 38.0, s.m.car_name(), 13.0, INK2);
                 row(&p, 57.0, fmt_time(s.best), 14.0, INK);
                 let (n, c) = laps_text(s);
                 row(&p, 76.0, n, 12.0, c);

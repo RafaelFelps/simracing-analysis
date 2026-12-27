@@ -45,10 +45,10 @@ impl Db {
     pub fn save_lap(&self, lap: &mut Lap) -> Result<i64> {
         let m = &lap.meta;
         if m.kind == LapKind::Rival {
-            // Só a melhor volta rival de cada sessão interessa.
+            // Só a melhor volta rival de cada categoria na sessão interessa.
             self.con.execute(
-                "DELETE FROM laps WHERE kind=?1 AND session_id=?2",
-                params![kind(m.kind), m.session_id],
+                "DELETE FROM laps WHERE kind=?1 AND session_id=?2 AND json_extract(meta, '$.class')=?3",
+                params![kind(m.kind), m.session_id, m.class],
             )?;
         }
         self.con.execute(

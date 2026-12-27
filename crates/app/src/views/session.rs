@@ -182,7 +182,7 @@ fn overview(app: &mut App, ui: &mut Ui, id: i64) {
         badge(ui.painter(), r, mine.sim);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(format!("{} · {}", mine.car, mine.track_name()));
+            ui.label(format!("{} · {}", mine.car_name(), mine.track_name()));
             ui.label(dim(format!("{} · {}", mine.session, date(id))).small());
         });
     });
@@ -485,6 +485,10 @@ fn references<'a>(app: &'a App, mine: &LapMeta, session: i64, tab: usize) -> Vec
             let mut out: Vec<(String, &LapMeta)> = Vec::new();
             for (name, m) in [
                 ("Mais rápida com este carro", first(&|m| m.car == mine.car)),
+                (
+                    "Melhor rival da sua categoria",
+                    first(&|m| !own(m) && !m.class.is_empty() && m.class == mine.class),
+                ),
                 ("Melhor de outro piloto", first(&|m| !own(m))),
                 ("Sua melhor de sempre", first(&|m| own(m) && m.car == mine.car)),
                 ("Melhor desta sessão", first(&|m| own(m) && m.session_id == session)),
@@ -502,7 +506,11 @@ fn references<'a>(app: &'a App, mine: &LapMeta, session: i64, tab: usize) -> Vec
             }
             out
         }
-        1 => all.into_iter().filter(|m| !own(m)).map(|m| (named(m), m)).collect(),
+        1 => {
+            // A sua categoria primeiro; as outras servem de comparação quando você corre sozinho nela.
+            all.sort_by_key(|m| m.class != mine.class);
+            all.into_iter().filter(|m| !own(m)).map(|m| (named(m), m)).collect()
+        }
         _ => all
             .into_iter()
             .filter(|m| own(m))
@@ -530,7 +538,7 @@ fn lap_row(ui: &mut Ui, name: &str, m: &LapMeta, current: bool, best: f32) -> bo
         MINE,
     );
     lap_tag(&p, t.right_center() + vec2(10.0, 0.0), m, best);
-    let info = format!("{} · {}", m.car, conditions(m));
+    let info = format!("{} · {}", m.car_name(), conditions(m));
     p.text(
         r.right_center() - vec2(8.0, 0.0),
         Align2::RIGHT_CENTER,

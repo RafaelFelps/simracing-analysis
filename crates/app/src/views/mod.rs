@@ -28,7 +28,7 @@ pub fn lap_label(m: &LapMeta) -> String {
         LapKind::Rival => format!("{} (rival)", m.driver),
         LapKind::Imported => format!("{} (importada)", m.driver),
     };
-    format!("{}  {} · {}", fmt_time(m.time), who, m.car)
+    format!("{}  {} · {}", fmt_time(m.time), who, m.car_name())
 }
 
 /// Ar e pista, quando o jogo informa.
