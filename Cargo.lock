@@ -2482,10 +2482,12 @@ dependencies = [
  "chrono",
  "eframe",
  "png",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
  "sra-core",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

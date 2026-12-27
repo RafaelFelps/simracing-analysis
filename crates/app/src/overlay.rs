@@ -161,8 +161,10 @@ impl eframe::App for Overlay {
         [0.0; 4]
     }
 
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(windows)]
+        show_layered(_frame);
         let live = self.shared.snapshot();
         self.refresh(&ctx, live.sim, live.frame.as_ref());
         ctx.request_repaint_after(Duration::from_millis(16));
@@ -325,6 +327,31 @@ impl eframe::App for Overlay {
             path.push(to(g.pos[0]));
             p.add(Shape::line(path, Stroke::new(3.0 * k, INK2)));
             p.circle(to(g.pos[g.idx(f.lap_dist)]), 5.0 * k, MINE, Stroke::new(1.5, INK));
+        }
+    }
+}
+
+/// O winit liga `WS_EX_LAYERED` para a janela ignorar cliques, mas não define a opacidade
+/// dela, e sem isso o Windows mostra só a moldura, sem o conteúdo. Alternar "Mover" desfaz
+/// o ajuste, por isso ele é conferido a cada quadro.
+#[cfg(windows)]
+fn show_layered(frame: &eframe::Frame) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute};
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let Ok(handle) = frame.window_handle() else { return };
+    let RawWindowHandle::Win32(h) = handle.as_raw() else {
+        return;
+    };
+    let hwnd = h.hwnd.get() as *mut core::ffi::c_void;
+    let (mut key, mut alpha, mut flags) = (0, 0, 0);
+    // SAFETY: `hwnd` é a janela deste processo, viva durante o quadro, e os ponteiros são locais.
+    unsafe {
+        let layered = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
+        if layered && GetLayeredWindowAttributes(hwnd, &mut key, &mut alpha, &mut flags) == 0 {
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+            let none = DWMWA_COLOR_NONE;
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR as u32, (&raw const none).cast(), 4);
         }
     }
 }
