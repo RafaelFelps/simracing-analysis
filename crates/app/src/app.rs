@@ -84,7 +84,6 @@ pub struct App {
     pub setups: SetupsView,
     pub settings: Settings,
     pub roots: Roots,
-    pub overlay_cfg: OverlayCfg,
     overlay: Option<Child>,
     pub confirm: Option<(String, Confirm)>,
     toasts: Vec<(String, bool, Instant)>,
@@ -102,7 +101,6 @@ impl App {
     pub fn new(shots: Option<PathBuf>) -> Result<App> {
         let db = Db::open_default()?;
         let settings: Settings = db.get("settings")?.unwrap_or_default();
-        let overlay_cfg = db.get("overlay")?.unwrap_or_default();
         let shared = Arc::new(Shared::default());
         let (tx, rx) = mpsc::channel();
         shared.demo.store(shots.is_some(), Relaxed);
@@ -126,7 +124,6 @@ impl App {
             setups: SetupsView::default(),
             roots: Roots::new(),
             settings,
-            overlay_cfg,
             overlay: None,
             confirm: None,
             toasts: Vec::new(),
@@ -137,6 +134,7 @@ impl App {
                 frames: 0,
             }),
         };
+        app.lock_overlay();
         app.refresh_roots();
         app.setups.list = app.db.setups()?;
         if app.shots.is_some() {
@@ -174,9 +172,21 @@ impl App {
         self.check(r);
     }
 
-    pub fn save_overlay_cfg(&mut self) {
-        let r = self.db.put("overlay", &self.overlay_cfg);
+    /// O overlay também grava esta configuração, então ela é sempre lida do banco.
+    pub fn save_overlay_cfg(&mut self, c: &OverlayCfg) {
+        let r = self.db.put("overlay", c);
         self.check(r);
+        if c.moving && !self.overlay_on() {
+            self.toggle_overlay();
+        }
+    }
+
+    fn lock_overlay(&mut self) {
+        let mut c = OverlayCfg::load(&self.db);
+        if c.moving {
+            c.moving = false;
+            self.save_overlay_cfg(&c);
+        }
     }
 
     pub fn info(&mut self, s: impl Into<String>) {
@@ -393,6 +403,8 @@ impl App {
         if let Some(mut c) = self.overlay.take() {
             let _ = c.kill();
             let _ = c.wait();
+            // Religar o overlay não deve abrir no modo de edição, que cobre a tela.
+            self.lock_overlay();
         }
     }
 
@@ -535,6 +547,14 @@ impl eframe::App for App {
                         .clicked()
                     {
                         self.toggle_overlay();
+                    }
+                    if on {
+                        let mut c = OverlayCfg::load(&self.db);
+                        let label = if c.moving { "Fixar widgets" } else { "Mover widgets" };
+                        if ui.add_sized([166.0, 30.0], Button::new(label)).clicked() {
+                            c.moving = !c.moving;
+                            self.save_overlay_cfg(&c);
+                        }
                     }
                     let (color, text) = match live.sim {
                         Some(s) => (GOOD, s.label()),

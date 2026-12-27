@@ -17,7 +17,7 @@ Todos os jogos publicam um bloco de memória compartilhada. Os leitores em `crat
 Observado na versão 0.10.2:
 
 - As temperaturas interna, média e externa do pneu (368 a 415) vêm zeradas; `tyreCoreTemperature` funciona.
-- `steering_percent` passa de 1; usamos `steer_degrees`.
+- `steering_percent` passa de 1; usamos `steer_degrees` (positivo = direita, conferido em Monza).
 - Em Free Roam, `npos`, tempo de volta e comprimento da pista ficam em zero.
 
 A troca de volta é detectada pelo cronômetro voltando a zero.

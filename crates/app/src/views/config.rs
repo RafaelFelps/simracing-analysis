@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::Confirm;
+use crate::overlay::{OverlayCfg, settings};
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     title(ui, "Configurações", "");
@@ -8,23 +9,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.set_width(ui.available_width());
             section(ui, "Overlay");
             ui.label(dim("Funciona com o jogo em janela ou janela sem bordas. Em tela cheia exclusiva o Windows não mostra janelas por cima."));
-            let mut c = app.overlay_cfg.clone();
-            ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut c.delta, "Diferença para a referência");
-                ui.checkbox(&mut c.corner, "Próxima curva");
-                ui.checkbox(&mut c.pedals, "Pedais");
-                ui.checkbox(&mut c.map, "Mini mapa");
-            });
+            let old = OverlayCfg::load(&app.db);
+            let mut c = old.clone();
+            settings(ui, &mut c);
             ui.horizontal(|ui| {
-                ui.label("Tamanho");
-                ui.add(Slider::new(&mut c.scale, 0.7..=2.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
-                ui.label("Opacidade do fundo");
-                ui.add(Slider::new(&mut c.opacity, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
+                if ui.button(if c.moving { "Fixar widgets" } else { "Mover widgets" }).clicked() {
+                    c.moving = !c.moving;
+                }
+                if ui.button("Restaurar padrão").clicked() {
+                    c.reset();
+                }
             });
-            ui.checkbox(&mut c.moving, "Mover: arraste o overlay com o mouse e desmarque para travar");
-            if c != app.overlay_cfg {
-                app.overlay_cfg = c;
-                app.save_overlay_cfg();
+            if c != old {
+                app.save_overlay_cfg(&c);
             }
         });
         ui.add_space(4.0);

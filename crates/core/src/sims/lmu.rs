@@ -171,6 +171,7 @@ fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
             throttle: r.throttle,
             brake: r.brake,
             steer: r.steer,
+            steer_range: p.f32(t + 692),
             gear: r.gear,
             rpm: r.rpm,
             pos: r.pos,

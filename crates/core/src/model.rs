@@ -66,6 +66,8 @@ pub struct Frame {
     pub throttle: f32,
     pub brake: f32,
     pub steer: f32,
+    /// Graus que o volante gira de ponta a ponta (`steer` de -1 a 1); 0 se o jogo não informa.
+    pub steer_range: f32,
     pub gear: i32,
     pub rpm: f32,
     pub max_rpm: f32,

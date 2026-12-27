@@ -93,6 +93,7 @@ fn parse(p: &Page, g: &Page, s: &Page) -> Frame {
         brake: p.f32(8),
         // Graus reais do volante: `steering_percent` passa de 1 em alguns carros.
         steer: (g.i32(156) as f32 / 540.0).clamp(-1.0, 1.0),
+        steer_range: 1080.0,
         gear: p.i32(16) - 1,
         rpm: p.i32(20) as f32,
         max_rpm: p.i32(588) as f32,

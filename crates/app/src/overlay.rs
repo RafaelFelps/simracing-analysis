@@ -1,5 +1,8 @@
 //! Overlay: outro processo do mesmo executável, com janela transparente por cima do
 //! jogo. Não injeta nada; só lê a telemetria publicada e a volta de referência.
+//!
+//! Cada widget tem posição e tamanho próprios. Fixado, a janela cobre só os widgets e
+//! deixa os cliques passarem; no modo de edição ela cobre a tela inteira.
 
 use crate::charts::meter;
 use crate::theme::*;
@@ -9,37 +12,236 @@ use sra_core::live::LiveRef;
 use sra_core::model::*;
 use sra_core::service::{self, Shared};
 use sra_core::storage::Db;
+use std::collections::VecDeque;
 use std::io::Read;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Delta,
+    Corner,
+    Pedals,
+    Map,
+    PedalGraph,
+    Wheel,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 6] = [
+        Kind::Delta,
+        Kind::Corner,
+        Kind::Pedals,
+        Kind::Map,
+        Kind::PedalGraph,
+        Kind::Wheel,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Delta => "Diferença para a referência",
+            Kind::Corner => "Próxima curva",
+            Kind::Pedals => "Pedais em barra",
+            Kind::Map => "Mini mapa",
+            Kind::PedalGraph => "Pedais em linha",
+            Kind::Wheel => "Volante",
+        }
+    }
+
+    fn size(self) -> Vec2 {
+        match self {
+            Kind::Delta => vec2(150.0, 142.0),
+            Kind::Corner => vec2(210.0, 142.0),
+            Kind::Pedals => vec2(110.0, 142.0),
+            Kind::Map | Kind::Wheel => vec2(142.0, 142.0),
+            Kind::PedalGraph => vec2(320.0, 142.0),
+        }
+    }
+
+    fn default_pos(self) -> [f32; 2] {
+        match self {
+            Kind::Delta => [404.0, 44.0],
+            Kind::Corner => [560.0, 44.0],
+            Kind::Pedals => [776.0, 44.0],
+            Kind::Map => [892.0, 44.0],
+            Kind::PedalGraph => [404.0, 192.0],
+            Kind::Wheel => [730.0, 192.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Widget {
+    pub kind: Kind,
+    pub on: bool,
+    /// Canto superior esquerdo na área de trabalho.
+    pub pos: [f32; 2],
+    pub scale: f32,
+}
+
+impl Widget {
+    fn new(kind: Kind) -> Self {
+        Widget {
+            kind,
+            on: true,
+            pos: kind.default_pos(),
+            scale: 1.0,
+        }
+    }
+
+    fn rect(&self) -> Rect {
+        Rect::from_min_size(self.pos.into(), self.kind.size() * self.scale)
+    }
+}
+
+pub const SCALES: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OverlayCfg {
-    pub delta: bool,
-    pub corner: bool,
-    pub pedals: bool,
-    pub map: bool,
-    pub scale: f32,
+    pub widgets: Vec<Widget>,
     pub opacity: f32,
+    /// Modo de edição: os widgets podem ser arrastados.
     pub moving: bool,
+    /// Segundos mostrados no gráfico de pedais.
+    pub graph_secs: f32,
+    /// Giro total do volante, em graus, quando o jogo não informa.
+    pub wheel_range: f32,
 }
 
 impl Default for OverlayCfg {
     fn default() -> Self {
         OverlayCfg {
-            delta: true,
-            corner: true,
-            pedals: true,
-            map: true,
-            scale: 1.0,
+            widgets: Kind::ALL.map(Widget::new).to_vec(),
             opacity: 0.7,
             moving: false,
+            graph_secs: 8.0,
+            wheel_range: 900.0,
         }
     }
 }
 
-const SIZE: Vec2 = vec2(640.0, 150.0);
+impl OverlayCfg {
+    pub fn load(db: &Db) -> Self {
+        let mut c: OverlayCfg = db.get("overlay").ok().flatten().unwrap_or_default();
+        for k in Kind::ALL {
+            if !c.widgets.iter().any(|w| w.kind == k) {
+                c.widgets.push(Widget::new(k));
+            }
+        }
+        c
+    }
+
+    /// Volta ao desenho inicial, sem sair do modo de edição.
+    pub fn reset(&mut self) {
+        *self = OverlayCfg {
+            moving: self.moving,
+            ..Default::default()
+        };
+    }
+
+    /// A menor área que contém os widgets ligados.
+    fn bounds(&self) -> Rect {
+        let on = self.widgets.iter().filter(|w| w.on);
+        let r = on.fold(Rect::NOTHING, |r, w| r.union(w.rect()));
+        if r.is_positive() {
+            r.expand(2.0)
+        } else {
+            Rect::from_min_size(Pos2::ZERO, vec2(2.0, 2.0))
+        }
+    }
+}
+
+/// Encosta `r` nas bordas da tela e dos outros widgets quando chega perto delas.
+fn snap(r: Rect, screen: Rect, others: &[Rect]) -> Pos2 {
+    const NEAR: f32 = 8.0;
+    const GAP: f32 = 6.0;
+    let axis = |min: f32, size: f32, lo: f32, hi: f32, edges: &mut dyn Iterator<Item = (f32, f32)>| {
+        let mut to = vec![lo, hi - size, (lo + hi - size) / 2.0];
+        for (a, b) in edges {
+            to.extend([a, b - size, b + GAP, a - GAP - size]);
+        }
+        let best = to
+            .into_iter()
+            .min_by(|a, b| (a - min).abs().total_cmp(&(b - min).abs()))
+            .unwrap();
+        let at = if (best - min).abs() < NEAR { best } else { min };
+        at.clamp(lo, (hi - size).max(lo)).round()
+    };
+    pos2(
+        axis(
+            r.left(),
+            r.width(),
+            screen.left(),
+            screen.right(),
+            &mut others.iter().map(|o| (o.left(), o.right())),
+        ),
+        axis(
+            r.top(),
+            r.height(),
+            screen.top(),
+            screen.bottom(),
+            &mut others.iter().map(|o| (o.top(), o.bottom())),
+        ),
+    )
+}
+
+/// Pedais dos últimos segundos, em um relógio que para junto com o jogo.
+#[derive(Default)]
+struct History {
+    clock: f32,
+    last: Option<Instant>,
+    points: VecDeque<(f32, f32, f32)>,
+}
+
+impl History {
+    fn push(&mut self, throttle: f32, brake: f32, keep: f32) {
+        let now = Instant::now();
+        let dt = self.last.replace(now).map_or(0.0, |l| (now - l).as_secs_f32());
+        self.clock += dt.min(0.1);
+        self.points.push_back((self.clock, throttle, brake));
+        while self.points.front().is_some_and(|p| p.0 < self.clock - keep - 0.5) {
+            self.points.pop_front();
+        }
+    }
+
+    /// Exemplo para posicionar o widget sem o carro andando.
+    fn sample(secs: f32) -> History {
+        let points = (0..=200)
+            .map(|i| {
+                let x = i as f32 / 200.0;
+                let bump = |c: f32, w: f32| (1.0 - ((x - c) / w).powi(2)).clamp(0.0, 1.0).sqrt();
+                (x * secs, 1.0 - bump(0.45, 0.2), bump(0.38, 0.12) * 0.9)
+            })
+            .collect();
+        History {
+            clock: secs,
+            last: None,
+            points,
+        }
+    }
+}
+
+/// Área de trabalho inteira e o monitor principal, em pixels.
+#[cfg(windows)]
+fn desktop() -> (Rect, Rect) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: consulta sem ponteiros.
+    let m = |i| unsafe { GetSystemMetrics(i) } as f32;
+    let all = Rect::from_min_size(
+        pos2(m(SM_XVIRTUALSCREEN), m(SM_YVIRTUALSCREEN)),
+        vec2(m(SM_CXVIRTUALSCREEN), m(SM_CYVIRTUALSCREEN)),
+    );
+    let main = Rect::from_min_size(Pos2::ZERO, vec2(m(SM_CXSCREEN), m(SM_CYSCREEN)));
+    (all, main)
+}
+
+#[cfg(not(windows))]
+fn desktop() -> (Rect, Rect) {
+    let r = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+    (r, r)
+}
 
 pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
     if shot.is_none() {
@@ -52,22 +254,22 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
         Ok(db) => db,
         Err(_) => std::process::exit(1),
     };
-    let cfg: OverlayCfg = db.get("overlay").ok().flatten().unwrap_or_default();
-    let at: [f32; 2] = db.get("overlay_pos").ok().flatten().unwrap_or([400.0, 40.0]);
+    let cfg = OverlayCfg::load(&db);
+    let area = cfg.bounds();
     let shared = Arc::new(Shared::default());
     shared.demo.store(demo, Relaxed);
     service::spawn(shared.clone(), None);
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("SimRacing Analysis - Overlay")
-            .with_inner_size(SIZE * cfg.scale)
-            .with_position(at)
+            .with_inner_size(area.size())
+            .with_position(area.min)
             .with_decorations(false)
             .with_transparent(true)
             .with_always_on_top()
             .with_taskbar(false)
             .with_active(false)
-            .with_mouse_passthrough(!cfg.moving),
+            .with_mouse_passthrough(true),
         ..Default::default()
     };
     eframe::run_native(
@@ -79,10 +281,14 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 db,
                 shared,
                 cfg,
+                area,
+                editing: false,
+                grab: None,
+                history: History::default(),
                 reference: None,
                 combo: Default::default(),
-                next: Instant::now(),
-                pos: at,
+                next_cfg: Instant::now(),
+                next_ref: Instant::now(),
                 shot,
                 frames: 0,
             }))
@@ -94,35 +300,60 @@ struct Overlay {
     db: Db,
     shared: Arc<Shared>,
     cfg: OverlayCfg,
+    /// Onde a janela está; os widgets são desenhados em relação a ela.
+    area: Rect,
+    editing: bool,
+    /// Widget sendo arrastado e a distância do ponteiro até o canto dele.
+    grab: Option<(usize, Vec2)>,
+    history: History,
     reference: Option<LiveRef>,
     combo: (String, String, String),
-    next: Instant,
-    pos: [f32; 2],
+    next_cfg: Instant,
+    next_ref: Instant,
     shot: Option<std::path::PathBuf>,
     frames: u32,
 }
 
 impl Overlay {
-    /// Uma vez por segundo: relê a configuração e a referência do carro e pista atuais.
-    fn refresh(&mut self, ctx: &Context, sim: Option<Sim>, f: Option<&sra_core::model::Frame>) {
-        if self.next > Instant::now() {
-            return;
+    /// Relê a configuração, que o app também altera, e ajusta a janela a ela.
+    fn sync(&mut self, ctx: &Context) {
+        if self.next_cfg <= Instant::now() && self.grab.is_none() {
+            self.next_cfg = Instant::now() + Duration::from_millis(200);
+            self.cfg = OverlayCfg::load(&self.db);
         }
-        self.next = Instant::now() + Duration::from_secs(1);
-        if let Ok(Some(cfg)) = self.db.get::<OverlayCfg>("overlay")
-            && cfg != self.cfg
-        {
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(SIZE * cfg.scale));
-            ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(!cfg.moving));
-            self.cfg = cfg;
+        let area = if self.cfg.moving {
+            let ppp = ctx.pixels_per_point();
+            let all = desktop().0;
+            // Um pixel a menos: do tamanho exato da tela, o driver trataria como tela cheia.
+            Rect::from_min_max(all.min / ppp, (all.max - vec2(0.0, 1.0)) / ppp)
+        } else {
+            self.cfg.bounds()
+        };
+        if area != self.area {
+            self.area = area;
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(area.min));
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(area.size()));
         }
-        if let Some(r) = ctx.input(|i| i.viewport().outer_rect) {
-            let at = [r.min.x, r.min.y];
-            if self.cfg.moving && at != self.pos {
-                self.pos = at;
-                let _ = self.db.put("overlay_pos", &at);
+        if self.editing != self.cfg.moving {
+            self.editing = self.cfg.moving;
+            ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(!self.editing));
+            if self.editing {
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
         }
+    }
+
+    fn save(&mut self) {
+        let _ = self.db.put("overlay", &self.cfg);
+        self.next_cfg = Instant::now() + Duration::from_millis(200);
+    }
+
+    /// Uma vez por segundo: relê a referência do carro e pista atuais.
+    fn refresh_reference(&mut self, sim: Option<Sim>, f: Option<&sra_core::model::Frame>) {
+        if self.next_ref > Instant::now() {
+            return;
+        }
+        self.next_ref = Instant::now() + Duration::from_secs(1);
         let (Some(sim), Some(f)) = (sim, f) else { return };
         let combo = (f.track.clone(), f.layout.clone(), f.car.clone());
         let key = LapMeta {
@@ -165,11 +396,12 @@ impl eframe::App for Overlay {
         let ctx = ui.ctx().clone();
         #[cfg(windows)]
         show_layered(_frame);
+        self.sync(&ctx);
         let live = self.shared.snapshot();
-        self.refresh(&ctx, live.sim, live.frame.as_ref());
+        self.refresh_reference(live.sim, live.frame.as_ref());
         ctx.request_repaint_after(Duration::from_millis(16));
         self.frames += 1;
-        if self.frames == 180
+        if self.frames == 240
             && let Some(dir) = self.shot.clone()
         {
             ctx.request_screenshot(move |img| {
@@ -177,158 +409,347 @@ impl eframe::App for Overlay {
                 std::process::exit(0);
             });
         }
-        let rect = ui.max_rect();
-        if self.cfg.moving {
-            let r = ui.interact(rect, Id::unique("mover"), Sense::drag());
-            if r.drag_started() {
-                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-            }
-            ui.painter()
-                .rect_stroke(rect.shrink(1.0), 10, Stroke::new(2.0, MINE), StrokeKind::Inside);
+        let live = live.frame.filter(|f| f.live);
+        if let Some(f) = &live {
+            self.history.push(f.throttle, f.brake, self.cfg.graph_secs);
         }
-        let p = ui.painter().clone();
-        let text = |at: Pos2, a: Align2, s: String, size: f32, c: Color32| {
-            p.text(at, a, s, FontId::proportional(size * self.cfg.scale), c)
-        };
-        let Some(f) = live.frame.filter(|f| f.live) else {
-            if self.cfg.moving {
-                text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    "Arraste para posicionar o overlay".into(),
-                    16.0,
-                    INK,
-                );
+        let origin = self.area.min.to_vec2();
+        if !self.editing {
+            if let Some(f) = &live {
+                for w in self.cfg.widgets.iter().filter(|w| w.on) {
+                    self.draw(ui.painter(), w, w.rect().translate(-origin), f, &self.history);
+                }
             }
             return;
+        }
+        self.edit(ui, origin);
+        // Sem o carro na pista, mostra valores de exemplo para dar para posicionar.
+        let sample = live.is_none().then(|| History::sample(self.cfg.graph_secs));
+        let f = live.unwrap_or_else(|| sra_core::model::Frame {
+            throttle: 0.6,
+            brake: 0.3,
+            steer: 45.0 / 450.0,
+            steer_range: 900.0,
+            gear: 3,
+            speed: 40.0,
+            ..Default::default()
+        });
+        for (i, w) in self.cfg.widgets.iter().enumerate().filter(|w| w.1.on) {
+            let r = w.rect().translate(-origin);
+            self.draw(ui.painter(), w, r, &f, sample.as_ref().unwrap_or(&self.history));
+            let held = self.grab.is_some_and(|g| g.0 == i);
+            let line = Stroke::new(if held { 3.0 } else { 1.5 }, MINE);
+            ui.painter().rect_stroke(r, 10, line, StrokeKind::Outside);
+        }
+        // A janela leva alguns quadros para crescer; antes disso o painel nasceria espremido.
+        if ui.max_rect().width() > self.area.width() * 0.9 {
+            self.toolbar(&ctx, origin);
+        }
+    }
+}
+
+impl Overlay {
+    fn edit(&mut self, ui: &mut Ui, origin: Vec2) {
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0, Color32::from_black_alpha(90));
+        let (mut grab, mut dirty) = (self.grab, false);
+        let rects: Vec<(usize, Rect)> = self
+            .cfg
+            .widgets
+            .iter()
+            .enumerate()
+            .filter(|w| w.1.on)
+            .map(|(i, w)| (i, w.rect()))
+            .collect();
+        for &(i, r) in &rects {
+            let resp = ui
+                .interact(r.translate(-origin), Id::unique(("widget", i)), Sense::drag())
+                .on_hover_cursor(CursorIcon::Grab);
+            let pointer = resp.interact_pointer_pos().map(|p| p + origin);
+            if resp.drag_started()
+                && let Some(p) = pointer
+            {
+                grab = Some((i, p - r.min));
+            }
+            if resp.dragged()
+                && let (Some((_, off)), Some(p)) = (grab, pointer)
+            {
+                let others: Vec<Rect> = rects.iter().filter(|o| o.0 != i).map(|o| o.1).collect();
+                let at = snap(Rect::from_min_size(p - off, r.size()), self.area, &others);
+                self.cfg.widgets[i].pos = at.into();
+            }
+            if resp.drag_stopped() {
+                (grab, dirty) = (None, true);
+            }
+            if resp.hovered() {
+                let wheel = ui.input(|i| i.smooth_scroll_delta().y);
+                if wheel != 0.0 {
+                    let s = &mut self.cfg.widgets[i].scale;
+                    *s = (*s * (wheel / 600.0).exp()).clamp(*SCALES.start(), *SCALES.end());
+                    dirty = true;
+                }
+            }
+        }
+        self.grab = grab;
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.cfg.moving = false;
+            dirty = true;
+        }
+        if dirty {
+            self.save();
+        }
+    }
+
+    fn toolbar(&mut self, ctx: &Context, origin: Vec2) {
+        let main = desktop().1;
+        let ppp = ctx.pixels_per_point();
+        let center = (main.center() / ppp).to_vec2() - origin;
+        let mut c = self.cfg.clone();
+        Window::new("Editar overlay")
+            .collapsible(false)
+            .resizable(false)
+            .pivot(Align2::CENTER_CENTER)
+            .default_pos(center.to_pos2())
+            .show(ctx, |ui| {
+                ui.label(dim(
+                    "Arraste os widgets. A roda do mouse sobre um deles muda o tamanho.",
+                ));
+                settings(ui, &mut c);
+                ui.horizontal(|ui| {
+                    if ui.button("Fixar (Esc)").clicked() {
+                        c.moving = false;
+                    }
+                    if ui.button("Restaurar padrão").clicked() {
+                        c.reset();
+                    }
+                });
+            });
+        if c != self.cfg {
+            self.cfg = c;
+            self.save();
+        }
+    }
+
+    fn draw(&self, p: &Painter, w: &Widget, b: Rect, f: &sra_core::model::Frame, history: &History) {
+        let k = w.scale;
+        let text = |at: Pos2, a: Align2, s: String, size: f32, c: Color32| {
+            p.text(at, a, s, FontId::proportional(size * k), c);
         };
-        let k = self.cfg.scale;
-        let back = Color32::from_black_alpha((self.cfg.opacity * 255.0) as u8);
-        let mut x = rect.left() + 4.0 * k;
-        let mut panel = |w: f32| {
-            let r = Rect::from_min_size(pos2(x, rect.top() + 4.0 * k), vec2(w * k, 142.0 * k));
-            p.rect_filled(r, 10, back);
-            x += (w + 6.0) * k;
-            r
-        };
+        p.rect_filled(b, 10, Color32::from_black_alpha((self.cfg.opacity * 255.0) as u8));
         let r = self.reference.as_ref();
-        if self.cfg.delta {
-            let b = panel(150.0);
-            let c = b.center();
-            match r {
-                Some(r) => {
-                    let d = r.delta(f.lap_dist, f.lap_time);
-                    let color = if d > 0.0 { BAD_TEXT } else { GOOD_TEXT };
+        match w.kind {
+            Kind::Delta => {
+                let c = b.center();
+                let Some(r) = r else {
+                    return text(c, Align2::CENTER_CENTER, "Sem referência".into(), 14.0, INK2);
+                };
+                let d = r.delta(f.lap_dist, f.lap_time);
+                let color = if d > 0.0 { BAD_TEXT } else { GOOD_TEXT };
+                text(
+                    c - vec2(0.0, 30.0 * k),
+                    Align2::CENTER_CENTER,
+                    format!("{d:+.2}"),
+                    36.0,
+                    color,
+                );
+                let bar = Rect::from_center_size(c + vec2(0.0, 6.0 * k), vec2(126.0 * k, 8.0 * k));
+                p.rect_filled(bar, 3, RAISED);
+                let e = bar.center().x + (d.clamp(-1.0, 1.0)) * bar.width() / 2.0;
+                p.rect_filled(
+                    Rect::from_x_y_ranges(e.min(bar.center().x)..=e.max(bar.center().x), bar.y_range()),
+                    0,
+                    if d > 0.0 { BAD } else { GOOD },
+                );
+                text(
+                    c + vec2(0.0, 34.0 * k),
+                    Align2::CENTER_CENTER,
+                    format!("ref. {}", fmt_time(r.meta.time)),
+                    13.0,
+                    INK2,
+                );
+            }
+            Kind::Corner => {
+                let l = b.left() + 14.0 * k;
+                if let Some(n) = r.and_then(|r| r.next(f.lap_dist)) {
+                    let side = if n.corner.right { "direita" } else { "esquerda" };
                     text(
-                        c - vec2(0.0, 30.0 * k),
-                        Align2::CENTER_CENTER,
-                        format!("{d:+.2}"),
-                        36.0,
-                        color,
+                        pos2(l, b.top() + 22.0 * k),
+                        Align2::LEFT_CENTER,
+                        format!("{} {side}", n.corner.name),
+                        18.0,
+                        INK,
                     );
-                    let bar = Rect::from_center_size(c + vec2(0.0, 6.0 * k), vec2(126.0 * k, 8.0 * k));
-                    p.rect_filled(bar, 3, RAISED);
-                    let e = bar.center().x + (d.clamp(-1.0, 1.0)) * bar.width() / 2.0;
-                    p.rect_filled(
-                        Rect::from_x_y_ranges(e.min(bar.center().x)..=e.max(bar.center().x), bar.y_range()),
-                        0,
-                        if d > 0.0 { BAD } else { GOOD },
-                    );
+                    let (line, color) = match n.to_brake {
+                        Some(d) if d > 0.0 => (format!("Freie em {d:.0} m"), if d < 100.0 { WARN } else { INK }),
+                        Some(_) => (format!("Ápice em {:.0} m", n.to_apex), INK),
+                        None => (format!("Sem frear · {:.0} m", n.to_apex), INK),
+                    };
+                    text(pos2(l, b.top() + 54.0 * k), Align2::LEFT_CENTER, line, 20.0, color);
+                    // A barra esvazia nos últimos 200 m até a freada.
+                    if let Some(d) = n.to_brake.filter(|d| (0.0..200.0).contains(d)) {
+                        let bar = Rect::from_min_size(pos2(l, b.top() + 76.0 * k), vec2(182.0 * k, 10.0 * k));
+                        meter(p, bar, d / 200.0, if d < 100.0 { WARN } else { INK2 });
+                    }
                     text(
-                        c + vec2(0.0, 34.0 * k),
+                        pos2(l, b.top() + 112.0 * k),
+                        Align2::LEFT_CENTER,
+                        format!("{}ª marcha · {:.0} km/h", n.stats.gear.max(1), n.stats.min_speed),
+                        15.0,
+                        INK2,
+                    );
+                } else {
+                    text(
+                        b.center(),
                         Align2::CENTER_CENTER,
-                        format!("ref. {}", fmt_time(r.meta.time)),
-                        13.0,
+                        "Complete uma volta limpa".into(),
+                        14.0,
                         INK2,
                     );
                 }
-                None => {
-                    text(c, Align2::CENTER_CENTER, "Sem referência".into(), 14.0, INK2);
-                }
             }
-        }
-        if self.cfg.corner {
-            let b = panel(210.0);
-            let l = b.left() + 14.0 * k;
-            if let Some(n) = r.and_then(|r| r.next(f.lap_dist)) {
-                let side = if n.corner.right { "direita" } else { "esquerda" };
+            Kind::Pedals => {
+                for (i, (v, c, hit)) in [(f.brake, BAD, f.abs), (f.throttle, GOOD, f.tc)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let m = Rect::from_min_size(
+                        b.min + vec2((14.0 + i as f32 * 24.0) * k, 14.0 * k),
+                        vec2(16.0, 114.0) * k,
+                    );
+                    meter(p, m, v, if hit { WARN } else { c });
+                }
                 text(
-                    pos2(l, b.top() + 22.0 * k),
-                    Align2::LEFT_CENTER,
-                    format!("{} {side}", n.corner.name),
-                    18.0,
+                    pos2(b.right() - 12.0 * k, b.top() + 48.0 * k),
+                    Align2::RIGHT_CENTER,
+                    crate::views::live::gear(f.gear),
+                    40.0,
                     INK,
                 );
-                let (line, color) = match n.to_brake {
-                    Some(d) if d > 0.0 => (format!("Freie em {d:.0} m"), if d < 100.0 { WARN } else { INK }),
-                    Some(_) => (format!("Ápice em {:.0} m", n.to_apex), INK),
-                    None => (format!("Sem frear · {:.0} m", n.to_apex), INK),
+                text(
+                    pos2(b.right() - 12.0 * k, b.top() + 98.0 * k),
+                    Align2::RIGHT_CENTER,
+                    format!("{:.0}", f.speed * 3.6),
+                    20.0,
+                    INK,
+                );
+            }
+            Kind::Map => {
+                let Some(r) = r.filter(|r| r.grid.has_pos()) else {
+                    return text(b.center(), Align2::CENTER_CENTER, "Mini mapa".into(), 14.0, INK2);
                 };
-                text(pos2(l, b.top() + 54.0 * k), Align2::LEFT_CENTER, line, 20.0, color);
-                // A barra esvazia nos últimos 200 m até a freada.
-                if let Some(d) = n.to_brake.filter(|d| (0.0..200.0).contains(d)) {
-                    let bar = Rect::from_min_size(pos2(l, b.top() + 76.0 * k), vec2(182.0 * k, 10.0 * k));
-                    meter(&p, bar, d / 200.0, if d < 100.0 { WARN } else { INK2 });
+                let b = b.shrink(12.0 * k);
+                let g = &r.grid;
+                let mut bb = Rect::NOTHING;
+                g.pos.iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
+                let s = (b.width() / bb.width()).min(b.height() / bb.height());
+                let to = |q: [f32; 3]| b.center() + (pos2(q[0], q[2]) - bb.center()) * s;
+                let mut path: Vec<Pos2> = g.pos.iter().step_by(8).map(|q| to(*q)).collect();
+                path.push(to(g.pos[0]));
+                p.add(Shape::line(path, Stroke::new(3.0 * k, INK2)));
+                p.circle(to(g.pos[g.idx(f.lap_dist)]), 5.0 * k, MINE, Stroke::new(1.5, INK));
+            }
+            Kind::PedalGraph => {
+                let mut x = b.left() + 12.0 * k;
+                for (name, color) in [("Acelerador", GOOD), ("Freio", BAD)] {
+                    let y = b.top() + 14.0 * k;
+                    p.line_segment([pos2(x, y), pos2(x + 14.0 * k, y)], Stroke::new(3.0 * k, color));
+                    text(pos2(x + 20.0 * k, y), Align2::LEFT_CENTER, name.into(), 12.0, INK2);
+                    x += 100.0 * k;
                 }
-                text(
-                    pos2(l, b.top() + 112.0 * k),
-                    Align2::LEFT_CENTER,
-                    format!("{}ª marcha · {:.0} km/h", n.stats.gear.max(1), n.stats.min_speed),
-                    15.0,
-                    INK2,
-                );
-            } else {
-                text(
-                    b.center(),
-                    Align2::CENTER_CENTER,
-                    "Complete uma volta limpa".into(),
-                    14.0,
-                    INK2,
-                );
+                let plot = Rect::from_min_max(b.min + vec2(12.0, 30.0) * k, b.max - vec2(12.0, 12.0) * k);
+                for v in [0.0, 0.5, 1.0] {
+                    p.hline(
+                        plot.x_range(),
+                        plot.bottom() - v * plot.height(),
+                        Stroke::new(1.0, GRID),
+                    );
+                }
+                let secs = self.cfg.graph_secs;
+                let line = |pick: fn(&(f32, f32, f32)) -> f32, color| {
+                    let pts: Vec<Pos2> = history
+                        .points
+                        .iter()
+                        .filter(|q| history.clock - q.0 <= secs)
+                        .map(|q| {
+                            pos2(
+                                plot.right() - (history.clock - q.0) / secs * plot.width(),
+                                plot.bottom() - pick(q).clamp(0.0, 1.0) * plot.height(),
+                            )
+                        })
+                        .collect();
+                    p.add(Shape::line(pts, Stroke::new(2.0 * k, color)));
+                };
+                line(|q| q.1, GOOD);
+                line(|q| q.2, BAD);
             }
-        }
-        if self.cfg.pedals {
-            let b = panel(110.0);
-            for (i, (v, c, hit)) in [(f.brake, BAD, f.abs), (f.throttle, GOOD, f.tc)]
-                .into_iter()
-                .enumerate()
-            {
-                let m = Rect::from_min_size(
-                    b.min + vec2((14.0 + i as f32 * 24.0) * k, 14.0 * k),
-                    vec2(16.0, 114.0) * k,
+            Kind::Wheel => {
+                let range = if f.steer_range > 90.0 {
+                    f.steer_range
+                } else {
+                    self.cfg.wheel_range
+                };
+                let deg = f.steer * range / 2.0;
+                let (c, radius) = (b.center() - vec2(0.0, 12.0 * k), 40.0 * k);
+                // Ângulo medido do topo, no sentido horário: positivo = direita.
+                let at = |a: f32, r: f32| c + vec2(a.to_radians().sin(), -a.to_radians().cos()) * r;
+                p.circle_stroke(c, radius, Stroke::new(7.0 * k, INK2));
+                for a in [-90.0, 90.0, 180.0] {
+                    p.line_segment([c, at(deg + a, radius)], Stroke::new(6.0 * k, INK2));
+                }
+                p.circle_filled(c, 9.0 * k, INK2);
+                p.line_segment(
+                    [at(deg, radius - 5.0 * k), at(deg, radius + 5.0 * k)],
+                    Stroke::new(8.0 * k, WARN),
                 );
-                meter(&p, m, v, if hit { WARN } else { c });
+                // Arco do centro até a posição atual: mostra o lado e o quanto girou.
+                let sweep = deg.clamp(-360.0, 360.0);
+                let n = (sweep.abs() / 5.0).ceil() as usize + 1;
+                let arc = (0..=n)
+                    .map(|i| at(sweep * i as f32 / n as f32, radius + 9.0 * k))
+                    .collect();
+                p.add(Shape::line(arc, Stroke::new(3.0 * k, MINE)));
+                let side = match deg {
+                    d if d > 2.0 => format!("{d:.0}° direita"),
+                    d if d < -2.0 => format!("{:.0}° esquerda", -d),
+                    _ => "reto".into(),
+                };
+                let y = b.bottom() - 13.0 * k;
+                text(pos2(b.center().x, y), Align2::CENTER_CENTER, side, 14.0, INK);
             }
-            text(
-                pos2(b.right() - 12.0 * k, b.top() + 48.0 * k),
-                Align2::RIGHT_CENTER,
-                crate::views::live::gear(f.gear),
-                40.0,
-                INK,
-            );
-            text(
-                pos2(b.right() - 12.0 * k, b.top() + 98.0 * k),
-                Align2::RIGHT_CENTER,
-                format!("{:.0}", f.speed * 3.6),
-                20.0,
-                INK,
-            );
-        }
-        if self.cfg.map
-            && let Some(r) = r.filter(|r| r.grid.has_pos())
-        {
-            let b = panel(142.0).shrink(12.0 * k);
-            let g = &r.grid;
-            let mut bb = Rect::NOTHING;
-            g.pos.iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
-            let s = (b.width() / bb.width()).min(b.height() / bb.height());
-            let to = |q: [f32; 3]| b.center() + (pos2(q[0], q[2]) - bb.center()) * s;
-            let mut path: Vec<Pos2> = g.pos.iter().step_by(8).map(|q| to(*q)).collect();
-            path.push(to(g.pos[0]));
-            p.add(Shape::line(path, Stroke::new(3.0 * k, INK2)));
-            p.circle(to(g.pos[g.idx(f.lap_dist)]), 5.0 * k, MINE, Stroke::new(1.5, INK));
         }
     }
+}
+
+/// Opções do overlay, iguais na tela de Configurações e no modo de edição.
+pub fn settings(ui: &mut Ui, c: &mut OverlayCfg) {
+    let pct = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0}%", v * 100.0);
+    Grid::new("overlay-widgets").num_columns(2).show(ui, |ui| {
+        for w in &mut c.widgets {
+            ui.checkbox(&mut w.on, w.kind.label());
+            ui.add_enabled(w.on, Slider::new(&mut w.scale, SCALES).custom_formatter(pct));
+            ui.end_row();
+        }
+        ui.label("Opacidade do fundo");
+        ui.add(Slider::new(&mut c.opacity, 0.0..=1.0).custom_formatter(pct));
+        ui.end_row();
+        ui.label("Tempo no gráfico de pedais");
+        ui.add(
+            Slider::new(&mut c.graph_secs, 3.0..=20.0)
+                .step_by(1.0)
+                .fixed_decimals(0)
+                .suffix(" s"),
+        );
+        ui.end_row();
+        ui.label("Giro do volante")
+            .on_hover_text("Usado no AC e no AMS2. O LMU e o AC EVO informam o giro real.");
+        ui.add(
+            Slider::new(&mut c.wheel_range, 180.0..=1080.0)
+                .step_by(10.0)
+                .fixed_decimals(0)
+                .suffix("°"),
+        );
+        ui.end_row();
+    });
 }
 
 /// O winit liga `WS_EX_LAYERED` para a janela ignorar cliques, mas não define a opacidade
@@ -337,7 +758,7 @@ impl eframe::App for Overlay {
 #[cfg(windows)]
 fn show_layered(frame: &eframe::Frame) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute};
+    use windows_sys::Win32::Graphics::Dwm::{DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DwmSetWindowAttribute};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let Ok(handle) = frame.window_handle() else { return };
     let RawWindowHandle::Win32(h) = handle.as_raw() else {
@@ -350,8 +771,50 @@ fn show_layered(frame: &eframe::Frame) {
         let layered = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
         if layered && GetLayeredWindowAttributes(hwnd, &mut key, &mut alpha, &mut flags) == 0 {
             SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
-            let none = DWMWA_COLOR_NONE;
-            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR as u32, (&raw const none).cast(), 4);
+            // Sem a moldura e a sombra do Windows em volta da área dos widgets.
+            let off = DWMNCRP_DISABLED;
+            DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY as u32, (&raw const off).cast(), 4);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_config_keeps_working() {
+        let db = Db::memory().unwrap();
+        let old = serde_json::json!({"delta": false, "map": true, "scale": 1.3, "opacity": 0.4, "moving": false});
+        db.put("overlay", &old).unwrap();
+        let c = OverlayCfg::load(&db);
+        assert_eq!((c.opacity, c.widgets.len()), (0.4, Kind::ALL.len()));
+        // Um widget que ainda não existia quando a configuração foi salva aparece.
+        let mut c = c;
+        c.widgets.pop();
+        c.widgets[0].pos = [7.0, 8.0];
+        db.put("overlay", &c).unwrap();
+        let c = OverlayCfg::load(&db);
+        assert_eq!((c.widgets[0].pos, c.widgets.len()), ([7.0, 8.0], Kind::ALL.len()));
+    }
+
+    #[test]
+    fn snaps_to_edges_and_stays_on_screen() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 500.0));
+        let at = |x, y, o: &[Rect]| snap(Rect::from_min_size(pos2(x, y), vec2(100.0, 100.0)), screen, o);
+        assert_eq!(at(5.0, 200.0, &[]), pos2(0.0, 200.0));
+        assert_eq!(at(-300.0, 900.0, &[]), pos2(0.0, 400.0));
+        let other = Rect::from_min_size(pos2(200.0, 100.0), vec2(100.0, 100.0));
+        assert_eq!(at(303.0, 104.0, &[other]), pos2(306.0, 100.0));
+        assert_eq!(at(330.0, 150.0, &[other]), pos2(330.0, 150.0));
+    }
+
+    #[test]
+    fn window_covers_only_the_widgets_that_are_on() {
+        let mut c = OverlayCfg::default();
+        c.widgets.iter_mut().for_each(|w| w.on = w.kind == Kind::Wheel);
+        assert_eq!(c.bounds(), c.widgets[5].rect().expand(2.0));
+        c.widgets[5].on = false;
+        assert!(c.bounds().is_positive());
     }
 }

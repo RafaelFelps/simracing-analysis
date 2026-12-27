@@ -75,6 +75,7 @@ fn parse(p: &Page, g: &Page, s: &Page) -> Frame {
         throttle: p.f32(4),
         brake: p.f32(8),
         steer: p.f32(24).clamp(-1.0, 1.0),
+        steer_range: 0.0,
         gear: p.i32(16) - 1,
         rpm: p.i32(20) as f32,
         max_rpm: s.i32(412) as f32,

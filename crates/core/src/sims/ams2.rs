@@ -163,6 +163,7 @@ fn parse(p: &Page, clocks: &mut HashMap<i32, (i32, f32)>, dt: f32) -> Option<Fra
         throttle: f("uthrottle"),
         brake: f("ubrake"),
         steer: f("usteer").clamp(-1.0, 1.0),
+        steer_range: 0.0,
         gear: p.i32(o("gear")),
         rpm: f("rpm"),
         max_rpm: f("max_rpm"),
