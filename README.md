@@ -62,6 +62,16 @@ Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
 cargo run --release -p simracing-analysis
 ```
 
+### Interface nova (teste)
+
+`crates/ui` é uma segunda interface para o mesmo núcleo, feita com [Dioxus](https://dioxuslabs.com) e componentes da [rust-ui](https://rust-ui.com) (MIT), com a fonte [Inter](https://rsms.me/inter/) (OFL). Usa o mesmo histórico, a mesma gravação e o overlay do app atual, que precisa estar na mesma pasta. Ainda não tem a reprodução em 3D, a pasta de setups monitorada nem a troca do atalho.
+
+```powershell
+cargo run --release -p simracing-analysis-ui
+```
+
+O CSS já vai pronto. Só é preciso gerá-lo de novo, com Node, ao mudar as classes: `npm ci` e `npm run css` em `crates/ui`.
+
 Para gerar o instalador em `dist`, com [Inno Setup 6](https://jrsoftware.org/isdl.php) e Python: `powershell -ExecutionPolicy Bypass -File instalador\gerar.ps1`.
 
 Outros comandos:

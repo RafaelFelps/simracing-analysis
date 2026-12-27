@@ -42,6 +42,13 @@ impl Db {
         Ok(Db { con })
     }
 
+    /// Muda quando outra conexão, deste ou de outro processo, grava no banco.
+    pub fn version(&self) -> i64 {
+        self.con
+            .query_row("PRAGMA data_version", [], |r| r.get(0))
+            .unwrap_or_default()
+    }
+
     pub fn save_lap(&self, lap: &mut Lap) -> Result<i64> {
         let m = &lap.meta;
         if m.kind == LapKind::Rival {
@@ -72,11 +79,11 @@ impl Db {
     }
 
     pub fn lap(&self, id: i64) -> Result<Lap> {
-        let data: Vec<u8> = self
-            .con
-            .query_row("SELECT data FROM laps WHERE id=?1", [id], |r| r.get(0))?;
+        let q = "SELECT id, meta, data FROM laps WHERE id=?1";
+        let (meta, data): (_, Vec<u8>) = self.con.query_row(q, [id], |r| Ok((meta_row(r)?, r.get(2)?)))?;
         let mut lap = lapfile::decode(&data)?;
-        lap.meta.id = id;
+        // O arquivo da volta traz uma cópia destes dados; vale o registro, que pode ter sido corrigido.
+        lap.meta = meta.unwrap_or(LapMeta { id, ..lap.meta });
         Ok(lap)
     }
 
@@ -212,4 +219,22 @@ fn meta_row(r: &Row) -> rusqlite::Result<Option<LapMeta>> {
     let id: i64 = r.get(0)?;
     let text: String = r.get(1)?;
     Ok(serde_json::from_str::<LapMeta>(&text).ok().map(|m| LapMeta { id, ..m }))
+}
+
+#[cfg(test)]
+mod corrected {
+    use super::*;
+
+    #[test]
+    fn the_record_wins_over_the_copy_inside_the_lap() {
+        let db = Db::memory().unwrap();
+        let mut lap = crate::demo::session().remove(0);
+        lap.meta.valid = true;
+        let id = db.save_lap(&mut lap).unwrap();
+        let fix = "UPDATE laps SET meta=replace(meta, '\"valid\":true', '\"valid\":false')";
+        assert_eq!(db.con.execute(fix, []).unwrap(), 1);
+        let read = db.lap(id).unwrap();
+        assert!(!read.meta.valid);
+        assert_eq!((read.meta.id, &read.samples), (id, &lap.samples));
+    }
 }

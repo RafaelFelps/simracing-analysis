@@ -3,3 +3,4 @@
 *.srlap
 *.db
 *.db-*
+node_modules

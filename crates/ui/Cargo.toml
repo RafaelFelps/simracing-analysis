@@ -1,0 +1,19 @@
+[package]
+name = "simracing-analysis-ui"
+description = "Teste da interface com Dioxus e os componentes da rust-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+dioxus = { version = "0.7", features = ["desktop"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+icons = { version = "0.19", features = ["dioxus"] }
+rfd = "0.18.0"
+serde_json = "1"
+sra-core = { path = "../core" }
+strum = { version = "0.28", features = ["derive"] }
+tokio = { version = "1", features = ["time"] }
+tw_merge = "0.1"

@@ -1,0 +1,309 @@
+/* Tema da rust-ui (MIT), só com o modo escuro e as cores do app. Depois de mudar: npm run css */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "./src/**/*.rs";
+
+@custom-variant dark (&:is(*));
+
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+  --font-sans: 'Inter Variable', 'Segoe UI', sans-serif;
+  --background: oklch(0.165 0.006 265);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0.008 265);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.245 0.01 265);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: #f08c1a;
+  --primary-foreground: oklch(0.18 0.02 60);
+  --primary-light: oklch(0.25 0 0);
+  --primary-dark: oklch(0.985 0 0);
+  --secondary: oklch(0.28 0.01 265);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.255 0.009 265);
+  --muted-foreground: oklch(0.715 0.01 265);
+  --accent: oklch(0.32 0.012 265);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-light: oklch(0.25 0.08 22.216);
+  --destructive-dark: oklch(0.85 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #f08c1a;
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --chart-primary: oklch(0.809 0.105 251.813);
+  --chart-muted: oklch(0.556 0 0);
+  --chart-grid: oklch(0.2 0 0);
+  --chart-1-rgb: 147, 197, 253;
+  --chart-2-rgb: 59, 130, 246;
+  --sidenav: oklch(0.185 0.007 265);
+  --sidenav-foreground: oklch(0.985 0 0);
+  --sidenav-primary: oklch(0.488 0.243 264.376);
+  --sidenav-primary-foreground: oklch(0.985 0 0);
+  --sidenav-accent: oklch(0.265 0.01 265);
+  --sidenav-accent-foreground: oklch(0.985 0 0);
+  --sidenav-border: oklch(1 0 0 / 10%);
+  --sidenav-ring: oklch(0.439 0 0);
+  --selection: #338ced;
+  --selection-foreground: oklch(0.205 0 0);
+
+  /* * Added myself. */
+  --success: oklch(0.74 0.17 150);
+  --success-foreground: oklch(0.205 0 0);
+  --success-light: oklch(0.25 0.08 145);
+  --success-dark: oklch(0.75 0.16 145);
+  --warning: oklch(0.65 0.16 55);
+  --warning-foreground: oklch(0.205 0 0);
+  --warning-light: oklch(0.25 0.08 55);
+  --warning-dark: oklch(0.75 0.16 55);
+  --info: oklch(0.65 0.18 250);
+  --info-foreground: oklch(0.985 0 0);
+  --info-light: oklch(0.25 0.08 250);
+  --info-dark: oklch(0.75 0.18 250);
+  --slider-track: oklch(0.25 0 0);
+  /* TODO: Shortfix */
+  --scrollbar-thumb: #555;
+  --scrollbar-track: #222;
+  --surface: oklch(0.22 0 0);
+  --surface-foreground: oklch(0.708 0 0);
+  /* A volta do piloto e a referência têm sempre estas cores. */
+  --mine: #f08c1a;
+  --reference: #338ced;
+  --road: oklch(0.36 0.012 265);
+  --grid: oklch(1 0 0 / 8%);
+}
+
+@theme inline {
+  --color-mine: var(--mine);
+  --color-reference: var(--reference);
+  --breakpoint-3xl: 1600px;
+  --breakpoint-4xl: 2000px;
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-light: var(--primary-light);
+  --color-primary-dark: var(--primary-dark);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-light: var(--destructive-light);
+  --color-destructive-dark: var(--destructive-dark);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-primary: var(--chart-primary);
+  --color-chart-muted: var(--chart-muted);
+  --color-chart-grid: var(--chart-grid);
+  --color-sidenav: var(--sidenav);
+  --color-sidenav-foreground: var(--sidenav-foreground);
+  --color-sidenav-primary: var(--sidenav-primary);
+  --color-sidenav-primary-foreground: var(--sidenav-primary-foreground);
+  --color-sidenav-accent: var(--sidenav-accent);
+  --color-sidenav-accent-foreground: var(--sidenav-accent-foreground);
+  --color-sidenav-border: var(--sidenav-border);
+  --color-sidenav-ring: var(--sidenav-ring);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-light: var(--success-light);
+  --color-success-dark: var(--success-dark);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-light: var(--warning-light);
+  --color-warning-dark: var(--warning-dark);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-light: var(--info-light);
+  --color-info-dark: var(--info-dark);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  ::selection {
+    @apply bg-selection text-selection-foreground;
+  }
+  html, body, #main {
+    @apply h-full overflow-hidden bg-background text-foreground select-none;
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* === range theme and appearance === */
+input[type="range"] {
+  --thumb-height: 0.75em;
+  --track-height: 0.125em;
+  --track-color: var(--slider-track);
+  --clip-edges: 0.125em;
+  --thumb-bg: var(--background);
+  --thumb-border: var(--primary);
+  --border-width: 2px;
+}
+
+input[type="range"][data-variant="Flat"] {
+  --thumb-height: 1em;
+  --thumb-width: 0.35em;
+  --clip-edges: 0.0125em;
+  --thumb-bg: var(--primary);
+  --thumb-border: var(--primary);
+}
+
+/* === WebKit specific styles === */
+input[type="range"],
+input[type="range"]::-webkit-slider-runnable-track,
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: var(--thumb-height);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  --thumb-radius: calc((var(--thumb-height) * 0.5) - 1px);
+  --clip-top: calc((var(--thumb-height) - var(--track-height)) * 0.5 - 0.5px);
+  --clip-bottom: calc(var(--thumb-height) - var(--clip-top));
+  --clip-further: calc(100% + 1px);
+  --box-fill: calc(-100vmax - var(--thumb-width, var(--thumb-height))) 0 0 100vmax var(--thumb-border);
+  width: var(--thumb-width, var(--thumb-height));
+  background-color: var(--thumb-bg);
+  box-shadow: var(--box-fill), inset 0 0 0 var(--border-width) var(--thumb-border);
+  border-radius: var(--thumb-width, var(--thumb-height));
+  clip-path: polygon(
+    100% -1px,
+    var(--clip-edges) -1px,
+    0 var(--clip-top),
+    -100vmax var(--clip-top),
+    -100vmax var(--clip-bottom),
+    0 var(--clip-bottom),
+    var(--clip-edges) 100%,
+    var(--clip-further) var(--clip-further)
+  );
+}
+
+/* Round variant hover/active */
+input[type="range"][data-variant="Round"]:hover::-webkit-slider-thumb,
+input[type="range"]:not([data-variant]):hover::-webkit-slider-thumb {
+  cursor: grab;
+}
+
+input[type="range"][data-variant="Round"]:active::-webkit-slider-thumb,
+input[type="range"]:not([data-variant]):active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+
+/* Flat variant hover/active */
+input[type="range"][data-variant="Flat"]:hover::-webkit-slider-thumb {
+  opacity: 0.8;
+  cursor: grab;
+}
+
+input[type="range"][data-variant="Flat"]:active::-webkit-slider-thumb {
+  opacity: 0.8;
+  cursor: grabbing;
+}
+
+input[type="range"]:disabled::-webkit-slider-thumb,
+input[type="range"]:disabled:hover::-webkit-slider-thumb,
+input[type="range"]:disabled:active::-webkit-slider-thumb {
+  cursor: not-allowed;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(var(--track-color) 0 0) scroll no-repeat center / 100% calc(var(--track-height) + 1px);
+}
+
+/* === Firefox specific styles === */
+input[type="range"],
+input[type="range"]::-moz-range-track,
+input[type="range"]::-moz-range-thumb {
+  appearance: none;
+  height: var(--thumb-height);
+}
+
+input[type="range"]::-moz-range-thumb {
+  background: var(--thumb-bg);
+  width: var(--thumb-width, var(--thumb-height));
+  border-radius: var(--thumb-width, var(--thumb-height));
+  border: var(--border-width) solid var(--thumb-border);
+  cursor: grab;
+}
+
+input[type="range"]:active::-moz-range-thumb {
+  cursor: grabbing;
+}
+
+input[type="range"]:disabled::-moz-range-thumb,
+input[type="range"]:disabled:hover::-moz-range-thumb,
+input[type="range"]:disabled:active::-moz-range-thumb {
+  cursor: not-allowed;
+}
+
+input[type="range"]::-moz-range-track {
+  width: 100%;
+  background: var(--track-color);
+}
+
+input[type="range"]::-moz-range-progress {
+  appearance: none;
+  background: var(--thumb-border);
+  transition-delay: 30ms;
+}
+
+input[type="range"]::-moz-range-track,
+input[type="range"]::-moz-range-progress {
+  height: calc(var(--track-height) + 1px);
+  border-radius: var(--track-height);
+}
+
+/* Round variant hover/active */
+input[type="range"][data-variant="Round"]:hover::-moz-range-thumb,
+input[type="range"]:not([data-variant]):hover::-moz-range-thumb {
+}
+
+input[type="range"][data-variant="Round"]:active::-moz-range-thumb,
+input[type="range"]:not([data-variant]):active::-moz-range-thumb {
+}
+
+/* Flat variant hover/active */
+input[type="range"][data-variant="Flat"]:hover::-moz-range-thumb {
+  opacity: 0.8;
+}
+
+input[type="range"][data-variant="Flat"]:active::-moz-range-thumb {
+  opacity: 0.8;
+}
+
+/* Os ícones trazem um <title>, que viraria uma dica do navegador ao passar o mouse. */
+svg:has(> title) {
+  pointer-events: none;
+}
