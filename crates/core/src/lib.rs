@@ -11,6 +11,7 @@ pub mod recorder;
 pub mod service;
 pub mod setups;
 pub mod sims;
+pub mod stint;
 pub mod storage;
 
 use std::path::PathBuf;

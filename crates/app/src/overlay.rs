@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sra_core::live::LiveRef;
 use sra_core::model::*;
 use sra_core::service::{self, Shared};
+use sra_core::stint::Stint;
 use sra_core::storage::Db;
 use std::collections::VecDeque;
 use std::io::Read;
@@ -27,16 +28,22 @@ pub enum Kind {
     Map,
     PedalGraph,
     Wheel,
+    Tyres,
+    Fuel,
+    Laps,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Delta,
         Kind::Corner,
         Kind::Pedals,
         Kind::Map,
         Kind::PedalGraph,
         Kind::Wheel,
+        Kind::Tyres,
+        Kind::Fuel,
+        Kind::Laps,
     ];
 
     pub fn label(self) -> &'static str {
@@ -47,6 +54,9 @@ impl Kind {
             Kind::Map => "Mini mapa",
             Kind::PedalGraph => "Pedais em linha",
             Kind::Wheel => "Volante",
+            Kind::Tyres => "Pneus",
+            Kind::Fuel => "Combustível",
+            Kind::Laps => "Tempos de volta",
         }
     }
 
@@ -57,6 +67,9 @@ impl Kind {
             Kind::Pedals => vec2(110.0, 142.0),
             Kind::Map | Kind::Wheel => vec2(142.0, 142.0),
             Kind::PedalGraph => vec2(320.0, 142.0),
+            Kind::Tyres => vec2(170.0, 142.0),
+            Kind::Fuel => vec2(150.0, 142.0),
+            Kind::Laps => vec2(200.0, 142.0),
         }
     }
 
@@ -68,6 +81,9 @@ impl Kind {
             Kind::Map => [892.0, 44.0],
             Kind::PedalGraph => [404.0, 192.0],
             Kind::Wheel => [730.0, 192.0],
+            Kind::Tyres => [404.0, 340.0],
+            Kind::Fuel => [580.0, 340.0],
+            Kind::Laps => [736.0, 340.0],
         }
     }
 }
@@ -114,6 +130,8 @@ pub struct OverlayCfg {
     pub graph_secs: f32,
     /// Giro total do volante, em graus, quando o jogo não informa.
     pub wheel_range: f32,
+    /// Faixa de temperatura boa dos pneus, em °C.
+    pub tyre_ideal: [f32; 2],
 }
 
 impl Default for OverlayCfg {
@@ -126,6 +144,7 @@ impl Default for OverlayCfg {
             hotkey: Hotkey::default(),
             graph_secs: 8.0,
             wheel_range: 900.0,
+            tyre_ideal: [75.0, 100.0],
         }
     }
 }
@@ -350,6 +369,9 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 mouse: (Pos2::ZERO, Instant::now() - GEAR_TIME),
                 grab: None,
                 history: History::default(),
+                stint: Stint::default(),
+                started: Instant::now(),
+                record: None,
                 reference: None,
                 combo: Default::default(),
                 next_cfg: Instant::now(),
@@ -378,6 +400,10 @@ struct Overlay {
     /// Widget sendo arrastado e a distância do ponteiro até o canto dele.
     grab: Option<(usize, Vec2)>,
     history: History,
+    stint: Stint,
+    started: Instant,
+    /// Melhor volta limpa do piloto já gravada com este carro e pista.
+    record: Option<LapMeta>,
     reference: Option<LiveRef>,
     combo: (String, String, String),
     next_cfg: Instant,
@@ -483,6 +509,7 @@ impl Overlay {
             air_temp: 0.0,
             track_temp: 0.0,
         };
+        self.record = self.db.own_best(&key).ok().flatten();
         let Ok(found) = self.db.reference_for(&key) else { return };
         let id = found.as_ref().map(|l| l.meta.id);
         if combo != self.combo || id != self.reference.as_ref().map(|r| r.meta.id) {
@@ -514,15 +541,17 @@ impl eframe::App for Overlay {
                 std::process::exit(0);
             });
         }
+        let sim = live.sim;
         let live = live.frame.filter(|f| f.live);
         if let Some(f) = &live {
             self.history.push(f.throttle, f.brake, self.cfg.graph_secs);
+            self.stint.push(f, self.started.elapsed().as_secs_f64());
         }
         let origin = self.area.min.to_vec2();
         if !self.cfg.moving {
             if let Some(f) = live.as_ref().filter(|_| !self.cfg.hidden) {
                 for w in self.cfg.widgets.iter().filter(|w| w.on) {
-                    self.draw(ui.painter(), w, w.rect().translate(-origin), f, &self.history);
+                    self.draw(ui.painter(), w, w.rect().translate(-origin), sim, f, &self.history);
                 }
             }
             self.gear(ui, origin);
@@ -542,11 +571,15 @@ impl eframe::App for Overlay {
             steer_range: 900.0,
             gear: 3,
             speed: 40.0,
+            fuel: 42.0,
+            lap_time: 63.4,
+            tyre_temp: [84.0, 88.0, 82.0, 85.0],
+            tyre_press: [172.0, 174.0, 168.0, 170.0],
             ..Default::default()
         });
         for (i, w) in self.cfg.widgets.iter().enumerate().filter(|w| w.1.on) {
             let r = w.rect().translate(-origin);
-            self.draw(ui.painter(), w, r, &f, sample.as_ref().unwrap_or(&self.history));
+            self.draw(ui.painter(), w, r, sim, &f, sample.as_ref().unwrap_or(&self.history));
             let held = self.grab.is_some_and(|g| g.0 == i);
             let line = Stroke::new(if held { 3.0 } else { 1.5 }, MINE);
             ui.painter().rect_stroke(r, 10, line, StrokeKind::Outside);
@@ -640,7 +673,7 @@ impl Overlay {
         }
     }
 
-    fn draw(&self, p: &Painter, w: &Widget, b: Rect, f: &sra_core::model::Frame, history: &History) {
+    fn draw(&self, p: &Painter, w: &Widget, b: Rect, sim: Option<Sim>, f: &sra_core::model::Frame, history: &History) {
         let k = w.scale;
         let text = |at: Pos2, a: Align2, s: String, size: f32, c: Color32| {
             p.text(at, a, s, FontId::proportional(size * k), c);
@@ -826,7 +859,99 @@ impl Overlay {
                 let y = b.bottom() - 13.0 * k;
                 text(pos2(b.center().x, y), Align2::CENTER_CENTER, side, 14.0, INK);
             }
+            Kind::Tyres => {
+                for i in 0..4 {
+                    // Dianteiros em cima, esquerdos à esquerda, como o carro visto de cima.
+                    let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+                    let y = b.top() + if i < 2 { 38.0 } else { 104.0 } * k;
+                    let bar = Rect::from_center_size(pos2(b.center().x + side * 16.0 * k, y), vec2(14.0, 48.0) * k);
+                    p.rect_filled(bar, 4.0 * k, tyre_color(f.tyre_temp[i], self.cfg.tyre_ideal));
+                    let x = b.center().x + side * 30.0 * k;
+                    let align = if side < 0.0 {
+                        Align2::RIGHT_CENTER
+                    } else {
+                        Align2::LEFT_CENTER
+                    };
+                    text(
+                        pos2(x, y - 9.0 * k),
+                        align,
+                        format!("{:.0}°", f.tyre_temp[i]),
+                        21.0,
+                        INK,
+                    );
+                    text(pos2(x, y + 13.0 * k), align, pressure(sim, f.tyre_press[i]), 12.0, INK2);
+                }
+            }
+            Kind::Fuel => {
+                let measured = self.stint.fuel_per_lap();
+                let guess = self.record.as_ref().map(|r| r.fuel_used).filter(|u| *u > 0.01);
+                let c = b.center();
+                let row = |dy: f32, s: String, size: f32, color: Color32| {
+                    text(c + vec2(0.0, dy * k), Align2::CENTER_CENTER, s, size, color);
+                };
+                if let Some(used) = measured.or(guess) {
+                    let laps = f.fuel / used;
+                    let color = match laps {
+                        l if l < 1.0 => BAD_TEXT,
+                        l if l < 3.0 => WARN,
+                        _ => INK,
+                    };
+                    row(-40.0, format!("{laps:.1}"), 36.0, color);
+                    row(-12.0, "voltas de combustível".into(), 12.0, INK2);
+                    row(16.0, format!("{:.1} L", f.fuel), 20.0, INK);
+                    // O "~" avisa que o consumo vem do recorde gravado, não desta sessão.
+                    let about = if measured.is_none() { "~" } else { "" };
+                    row(44.0, format!("{about}{used:.2} L por volta"), 13.0, INK2);
+                } else {
+                    row(-18.0, format!("{:.1} L", f.fuel), 32.0, INK);
+                    row(20.0, "Consumo após uma".into(), 13.0, INK2);
+                    row(38.0, "volta completa".into(), 13.0, INK2);
+                }
+            }
+            Kind::Laps => {
+                let s = &self.stint;
+                let record = self.record.as_ref().map(|r| r.time);
+                let record = record.into_iter().chain(s.best).reduce(f32::min);
+                let last_bad = s.last_clean == Some(false);
+                let is_best = s.last.is_some() && s.last == s.best && !last_bad;
+                let rows = [
+                    ("Atual", Some(f.lap_time), !s.valid(), false),
+                    ("Última", s.last, last_bad, is_best),
+                    ("Melhor", s.best, false, false),
+                    ("Recorde", record, false, false),
+                ];
+                for (i, (name, time, bad, good)) in rows.into_iter().enumerate() {
+                    let y = b.top() + (23.0 + i as f32 * 32.0) * k;
+                    let name = if bad { format!("{name} (anulada)") } else { name.into() };
+                    text(pos2(b.left() + 12.0 * k, y), Align2::LEFT_CENTER, name, 13.0, INK2);
+                    let color = match (bad, good) {
+                        (true, _) => BAD_TEXT,
+                        (_, true) => GOOD_TEXT,
+                        _ => INK,
+                    };
+                    let at = pos2(b.right() - 12.0 * k, y);
+                    text(at, Align2::RIGHT_CENTER, fmt_time(time.unwrap_or(0.0)), 19.0, color);
+                }
+            }
         }
+    }
+}
+
+/// Azul = frio, verde = na faixa boa, vermelho = quente demais.
+fn tyre_color(temp: f32, [lo, hi]: [f32; 2]) -> Color32 {
+    match temp {
+        t if t < lo => MINE,
+        t if t > hi => BAD,
+        _ => GOOD,
+    }
+}
+
+/// Pressão na unidade que cada jogo mostra nos setups.
+fn pressure(sim: Option<Sim>, kpa: f32) -> String {
+    match sim {
+        Some(Sim::Ac | Sim::AcEvo) => format!("{:.1} psi", kpa / 6.894_757),
+        Some(Sim::Ams2) => format!("{:.2} bar", kpa / 100.0),
+        _ => format!("{kpa:.0} kPa"),
     }
 }
 
@@ -862,6 +987,17 @@ pub fn settings(ui: &mut Ui, c: &mut OverlayCfg) {
                 .suffix("°"),
         );
         ui.end_row();
+        let [lo, hi] = &mut c.tyre_ideal;
+        for (name, v, range) in [
+            ("Pneu frio abaixo de", &mut *lo, 20.0..=120.0),
+            ("Pneu quente acima de", &mut *hi, 40.0..=160.0),
+        ] {
+            ui.label(name)
+                .on_hover_text("A faixa boa muda com o carro e o composto. Ajuste para o que você usa.");
+            ui.add(Slider::new(v, range).step_by(1.0).fixed_decimals(0).suffix(" °C"));
+            ui.end_row();
+        }
+        *hi = hi.max(*lo + 1.0);
     });
 }
 
@@ -952,6 +1088,25 @@ mod tests {
         db.put("overlay", &c).unwrap();
         let c = OverlayCfg::load(&db);
         assert_eq!((c.widgets[0].pos, c.widgets.len()), ([7.0, 8.0], Kind::ALL.len()));
+    }
+
+    #[test]
+    fn tyres_use_the_units_and_limits_of_each_game() {
+        assert_eq!(pressure(Some(Sim::AcEvo), 140.296), "20.3 psi");
+        assert_eq!(pressure(Some(Sim::Lmu), 172.4), "172 kPa");
+        let ideal = [75.0, 100.0];
+        assert_eq!(
+            [32.0, 75.0, 100.0, 101.0].map(|t| tyre_color(t, ideal)),
+            [MINE, GOOD, GOOD, BAD]
+        );
+    }
+
+    #[test]
+    fn default_widgets_do_not_overlap() {
+        let r = Kind::ALL.map(|k| Widget::new(k).rect());
+        for (i, a) in r.iter().enumerate() {
+            assert!(r[i + 1..].iter().all(|b| !a.intersects(*b)), "{:?}", Kind::ALL[i]);
+        }
     }
 
     #[test]

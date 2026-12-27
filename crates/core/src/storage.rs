@@ -127,6 +127,20 @@ impl Db {
         id.map(|id| self.lap(id)).transpose()
     }
 
+    /// A melhor volta limpa do próprio piloto com o carro e a pista de `combo`.
+    pub fn own_best(&self, combo: &LapMeta) -> Result<Option<LapMeta>> {
+        let found = self
+            .con
+            .query_row(
+                "SELECT id, meta FROM laps WHERE sim=?1 AND track=?2 AND layout=?3 AND car=?4
+                 AND clean=1 AND kind='own' ORDER BY time LIMIT 1",
+                params![combo.sim.code(), combo.track, combo.layout, combo.car],
+                meta_row,
+            )
+            .optional()?;
+        Ok(found.flatten())
+    }
+
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         let v: Option<String> = self
             .con

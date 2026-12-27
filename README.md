@@ -25,7 +25,7 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 - **Coaching**: transforma as 3 piores curvas em etapas com meta; as voltas seguintes contam sozinhas.
 - **Guia de pista**: freada, marcha, velocidade e retomada de cada curva, a partir da sua referência.
 - **Onboard**: a volta em primeira pessoa, reconstruída da telemetria, com o adversário como fantasma.
-- **Overlay**: diferença ao vivo, próxima curva, pedais em barra e em linha, volante e mini mapa. Cada widget é arrastado, redimensionado e fixado onde você quiser (botão **Configurar overlay**, ou a engrenagem que aparece ao passar o mouse sobre um widget). **Ctrl+Alt+O** mostra e oculta; o atalho pode ser trocado.
+- **Overlay**: diferença ao vivo, próxima curva, pedais em barra e em linha, volante, mini mapa, pneus (temperatura e pressão), combustível (voltas restantes e consumo) e tempos de volta. Cada widget é arrastado, redimensionado e fixado onde você quiser (botão **Configurar overlay**, ou a engrenagem que aparece ao passar o mouse sobre um widget). **Ctrl+Alt+O** mostra e oculta; o atalho pode ser trocado.
 - **Comparar com outros pilotos**: no LMU e no AMS2, guarda a volta do rival mais rápido da sua classe em cada sessão. Voltas também podem ser trocadas em arquivos `.srlap`.
 - **Setup Manager**: importa arquivos, pastas e zips, reconhece jogo, carro e pista, e instala na pasta certa com backup.
 

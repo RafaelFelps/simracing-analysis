@@ -756,9 +756,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         click(&mut app, &ctx, "Volante");
-        assert_eq!(on(&app), [true, true, true, true, true, false]);
+        assert_eq!(on(&app), [true, true, true, true, true, false, true, true, true]);
         click(&mut app, &ctx, "Próxima curva");
-        assert_eq!(on(&app), [true, false, true, true, true, false]);
+        assert_eq!(on(&app), [true, false, true, true, true, false, true, true, true]);
 
         // Trocar o atalho: clica no botão e aperta a combinação.
         click(&mut app, &ctx, "Ctrl+Alt+O");
@@ -774,7 +774,7 @@ mod tests {
 
         // "Restaurar padrão" mantém o atalho escolhido.
         click(&mut app, &ctx, "Restaurar padrão");
-        assert_eq!(on(&app), [true; 6]);
+        assert_eq!(on(&app), [true; 9]);
         assert_eq!(OverlayCfg::load(&app.db).hotkey.label(), "Alt+F9");
         app.shared.stop.store(true, Relaxed);
     }
