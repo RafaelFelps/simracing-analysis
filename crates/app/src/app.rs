@@ -761,7 +761,7 @@ mod tests {
         assert_eq!(on(&app), [true, false, true, true, true, false]);
 
         // Trocar o atalho: clica no botão e aperta a combinação.
-        click(&mut app, &ctx, "Ctrl+Shift+O");
+        click(&mut app, &ctx, "Ctrl+Alt+O");
         let key = egui::Event::Key {
             key: Key::F9,
             physical_key: None,

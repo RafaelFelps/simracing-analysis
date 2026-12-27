@@ -16,9 +16,10 @@ pub struct Hotkey {
 impl Default for Hotkey {
     fn default() -> Self {
         Hotkey {
+            // Ctrl+Shift+O, o óbvio, já é do overlay de métricas da AMD.
             ctrl: true,
-            shift: true,
-            alt: false,
+            shift: false,
+            alt: true,
             key: "O".into(),
         }
     }
@@ -154,7 +155,7 @@ mod tests {
     #[test]
     fn maps_keys_and_refuses_bare_letters() {
         assert_eq!(Hotkey::default().vk(), Some(b'O' as u32));
-        assert_eq!(Hotkey::default().label(), "Ctrl+Shift+O");
+        assert_eq!(Hotkey::default().label(), "Ctrl+Alt+O");
         assert!(Hotkey::new(Modifiers::NONE, Key::O).is_none());
         assert!(Hotkey::new(Modifiers::SHIFT, Key::Num1).is_none());
         assert_eq!(Hotkey::new(Modifiers::NONE, Key::F8).unwrap().vk(), Some(0x77));
