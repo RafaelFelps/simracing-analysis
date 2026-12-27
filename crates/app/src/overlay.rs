@@ -248,18 +248,56 @@ fn desktop() -> (Rect, Rect) {
     (all, main)
 }
 
-/// Posição do mouse em pixels, mesmo quando os cliques passam direto pela janela.
+/// Posição do mouse em pixels e se o botão principal está apertado, mesmo quando os cliques
+/// passam direto pela janela.
 #[cfg(windows)]
-fn cursor() -> Option<Pos2> {
+fn mouse() -> Option<(Pos2, bool)> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
     let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
-    // SAFETY: `p` é local e válido durante a chamada.
-    let ok = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) } != 0;
-    ok.then(|| pos2(p.x as f32, p.y as f32))
+    // SAFETY: `p` é local e válido durante a chamada; as outras não recebem ponteiros.
+    unsafe {
+        let main = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+            VK_RBUTTON
+        } else {
+            VK_LBUTTON
+        };
+        let down = GetAsyncKeyState(main as i32) < 0;
+        (GetCursorPos(&mut p) != 0).then(|| (pos2(p.x as f32, p.y as f32), down))
+    }
 }
 
 #[cfg(not(windows))]
-fn cursor() -> Option<Pos2> {
+fn mouse() -> Option<(Pos2, bool)> {
     None
+}
+
+/// Clique completo na engrenagem: o botão desce e sobe em cima dela.
+#[derive(Default)]
+struct Press {
+    was_down: bool,
+    armed: bool,
+}
+
+impl Press {
+    fn update(&mut self, over: bool, down: bool) -> bool {
+        if down && !self.was_down {
+            self.armed = over;
+        }
+        let click = !down && self.was_down && self.armed && over;
+        self.was_down = down;
+        self.armed &= down;
+        click
+    }
+}
+
+/// Ícone de engrenagem desenhado à mão: a fonte do egui não tem o caractere.
+fn gear_icon(p: &Painter, c: Pos2, r: f32, color: Color32) {
+    for i in 0..8 {
+        let d = Vec2::angled(i as f32 * std::f32::consts::TAU / 8.0);
+        p.line_segment([c + d * r * 0.7, c + d * r], Stroke::new(r * 0.36, color));
+    }
+    p.circle_stroke(c, r * 0.56, Stroke::new(r * 0.36, color));
 }
 
 #[cfg(not(windows))]
@@ -308,6 +346,7 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 cfg,
                 area,
                 clickable: false,
+                press: Press::default(),
                 mouse: (Pos2::ZERO, Instant::now() - GEAR_TIME),
                 grab: None,
                 history: History::default(),
@@ -333,6 +372,7 @@ struct Overlay {
     area: Rect,
     /// A janela está recebendo cliques, em vez de deixá-los passar para o jogo.
     clickable: bool,
+    press: Press,
     /// Última posição do mouse e quando ele se mexeu.
     mouse: (Pos2, Instant),
     /// Widget sendo arrastado e a distância do ponteiro até o canto dele.
@@ -368,23 +408,12 @@ impl Overlay {
         }
     }
 
-    fn set_clickable(&mut self, ctx: &Context, on: bool) {
-        if self.clickable != on {
-            self.clickable = on;
-            ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(!on));
-            if on && self.cfg.moving {
-                ctx.send_viewport_cmd(ViewportCommand::Focus);
-            }
-        }
-    }
-
     /// Botão de configuração: aparece no widget sob o mouse. A janela só passa a receber
     /// cliques enquanto o mouse está em cima do botão.
     fn gear(&mut self, ui: &mut Ui, origin: Vec2) {
         let ctx = ui.ctx().clone();
-        let Some(at) = cursor().map(|p| p / ctx.pixels_per_point()) else {
-            return;
-        };
+        let Some((at, down)) = mouse() else { return };
+        let at = at / ctx.pixels_per_point();
         if at != self.mouse.0 {
             self.mouse = (at, Instant::now());
         }
@@ -396,15 +425,18 @@ impl Overlay {
             .filter(|w| w.on && !self.cfg.hidden)
             .map(|w| w.rect())
             .find(|r| r.contains(at));
-        let gear = over.map(|r| Rect::from_min_size(r.right_top() + vec2(-32.0, 4.0), Vec2::splat(28.0)));
+        let gear = over.map(|r| Rect::from_min_size(r.right_top() + vec2(-36.0, 4.0), Vec2::splat(32.0)));
         let on = gear.is_some_and(|g| g.contains(at));
-        self.set_clickable(&ctx, on);
+        self.clickable = on;
+        if self.press.update(on, down) {
+            // Entrar em edição pede foco, por isso volta a contar como não clicável.
+            self.clickable = false;
+            self.cfg.moving = true;
+            return self.save();
+        }
         let Some(g) = gear.filter(|_| recent || on).map(|g| g.translate(-origin)) else {
             return;
         };
-        let click = ui
-            .interact(g, Id::unique("engrenagem"), Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
         let p = ui.painter();
         p.rect(
             g,
@@ -413,11 +445,7 @@ impl Overlay {
             Stroke::new(1.0, INK2),
             StrokeKind::Inside,
         );
-        p.text(g.center(), Align2::CENTER_CENTER, "⚙", FontId::proportional(18.0), INK);
-        if click.clicked() {
-            self.cfg.moving = true;
-            self.save();
-        }
+        gear_icon(p, g.center(), 10.0, INK);
     }
 
     fn save(&mut self) {
@@ -472,7 +500,7 @@ impl eframe::App for Overlay {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(windows)]
-        show_layered(_frame);
+        window_style(_frame, self.clickable, self.cfg.moving);
         self.sync(&ctx);
         let live = self.shared.snapshot();
         self.refresh_reference(live.sim, live.frame.as_ref());
@@ -500,7 +528,10 @@ impl eframe::App for Overlay {
             self.gear(ui, origin);
             return;
         }
-        self.set_clickable(&ctx, true);
+        if !self.clickable {
+            self.clickable = true;
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
         self.edit(ui, origin);
         // Sem o carro na pista, mostra valores de exemplo para dar para posicionar.
         let sample = live.is_none().then(|| History::sample(self.cfg.graph_secs));
@@ -834,28 +865,69 @@ pub fn settings(ui: &mut Ui, c: &mut OverlayCfg) {
     });
 }
 
-/// O winit liga `WS_EX_LAYERED` para a janela ignorar cliques, mas não define a opacidade
-/// dela, e sem isso o Windows mostra só a moldura, sem o conteúdo. Alternar "Mover" desfaz
-/// o ajuste, por isso ele é conferido a cada quadro.
+/// Impede o Windows de desenhar qualquer borda: a janela inteira é área do overlay.
 #[cfg(windows)]
-fn show_layered(frame: &eframe::Frame) {
+unsafe extern "system" fn no_frame(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    w: usize,
+    l: isize,
+    _id: usize,
+    _data: usize,
+) -> isize {
+    use windows_sys::Win32::UI::Shell::DefSubclassProc;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT};
+    match msg {
+        WM_NCPAINT => 0,
+        WM_NCCALCSIZE if w != 0 => 0,
+        // O winit precisa desta mensagem para saber do foco; -1 pede para não redesenhar a borda.
+        // SAFETY: repassa os mesmos argumentos recebidos do Windows.
+        WM_NCACTIVATE => unsafe { DefSubclassProc(hwnd, msg, w, -1) },
+        // SAFETY: idem.
+        _ => unsafe { DefSubclassProc(hwnd, msg, w, l) },
+    }
+}
+
+/// Controla os estilos da janela sem passar pelo winit. Ele troca vários de uma vez para
+/// ligar e desligar os cliques, e com isso o Windows redesenhava moldura e barra de título.
+///
+/// `WS_EX_LAYERED` fica sempre ligado e com opacidade definida: sem ela, o conteúdo não
+/// aparece. Só `WS_EX_TRANSPARENT` muda, para os cliques passarem ou não para o jogo.
+#[cfg(windows)]
+fn window_style(frame: &eframe::Frame, clickable: bool, editing: bool) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::Graphics::Dwm::{DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DwmSetWindowAttribute};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let Ok(handle) = frame.window_handle() else { return };
     let RawWindowHandle::Win32(h) = handle.as_raw() else {
         return;
     };
     let hwnd = h.hwnd.get() as *mut core::ffi::c_void;
-    let (mut key, mut alpha, mut flags) = (0, 0, 0);
     // SAFETY: `hwnd` é a janela deste processo, viva durante o quadro, e os ponteiros são locais.
     unsafe {
-        let layered = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_LAYERED != 0;
-        if layered && GetLayeredWindowAttributes(hwnd, &mut key, &mut alpha, &mut flags) == 0 {
+        // Repetir a chamada só confirma o mesmo filtro.
+        windows_sys::Win32::UI::Shell::SetWindowSubclass(hwnd, Some(no_frame), 1, 0);
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let new_style = style & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) | WS_POPUP;
+        let mut new_ex = ex & !(WS_EX_APPWINDOW | WS_EX_WINDOWEDGE | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
+            | WS_EX_LAYERED
+            | WS_EX_TOOLWINDOW;
+        if !clickable {
+            new_ex |= WS_EX_TRANSPARENT;
+        }
+        // Clicar na engrenagem não tira o foco do jogo; o painel precisa dele para o teclado.
+        if !editing {
+            new_ex |= WS_EX_NOACTIVATE;
+        }
+        if (style, ex) != (new_style, new_ex) {
+            SetWindowLongW(hwnd, GWL_STYLE, new_style as i32);
+            SetWindowLongW(hwnd, GWL_EXSTYLE, new_ex as i32);
+            let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+            SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, 0, 0, keep);
+        }
+        let (mut key, mut alpha, mut flags) = (0, 0, 0);
+        if GetLayeredWindowAttributes(hwnd, &mut key, &mut alpha, &mut flags) == 0 {
             SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
-            // Sem a moldura e a sombra do Windows em volta da área dos widgets.
-            let off = DWMNCRP_DISABLED;
-            DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY as u32, (&raw const off).cast(), 4);
         }
     }
 }
@@ -900,5 +972,22 @@ mod tests {
         assert_eq!(c.bounds(), c.widgets[5].rect().expand(2.0));
         c.widgets[5].on = false;
         assert!(c.bounds().is_positive());
+    }
+
+    #[test]
+    fn gear_needs_a_whole_click_on_it() {
+        let run = |steps: &[(bool, bool)]| {
+            let mut p = Press::default();
+            steps.iter().filter(|s| p.update(s.0, s.1)).count()
+        };
+        // (em cima da engrenagem, botão apertado)
+        assert_eq!(
+            run(&[(true, false), (true, true), (true, true), (true, false), (true, false)]),
+            1
+        );
+        // Apertou fora e arrastou para cima dela.
+        assert_eq!(run(&[(false, true), (true, true), (true, false)]), 0);
+        // Apertou nela e desistiu, saindo antes de soltar.
+        assert_eq!(run(&[(true, true), (false, true), (false, false), (true, false)]), 0);
     }
 }
