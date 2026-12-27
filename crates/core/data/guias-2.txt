@@ -1,0 +1,344 @@
+# brands | Brands Hatch | brands | EVO AMS2 | 3.916 | 9 | H | coachdaveacademy.com/tutorials/brands-hatch-gp-track-guide
+> Estreita e em sobe e desce. O traçado Indy usa só as primeiras curvas e volta pela Clark.
+1|Paddock Hill|D|média|3ª|Logo depois da placa 2|Cega e em descida. Fique aberto e busque o ápice tardio.
+2|Druids|D|lenta|1ª-2ª|No bloco laranja do guard-rail externo|Subida ajuda a frear. Vire cedo e fique por dentro.
+3|Graham Hill|E|média|2ª|Em linha reta, antes de a zebra externa começar|Acelerador cedo, sem cortar a zebra.
+4|Surtees|E|média|2ª-3ª|Logo depois da placa 1|Subida com inclinação contrária. É a que leva para o trecho GP.
+5|Hawthorn|D|rápida|3ª-4ª|Pouco antes da placa 1|A mais rápida. Leve freio até a zebra e acelere cedo.
+6|Westfield|D|média|3ª|Na placa 1|Use a zebra de saída.
+7|Sheene|D|média|3ª|Na placa 1, com suavidade|Cega em subida. Não há zebra na saída, só grama.
+8|Stirling's|E|média|2ª|Pouco antes da placa 1|A inclinação ajuda. Saída vale a reta seguinte.
+9|Clark|D|média|3ª|Na placa 1, com suavidade|Acelere antes do ápice e controle a frente.
+
+# bathurst | Bathurst (Mount Panorama) | bathurst,panorama | EVO AMS2 | 6.213 | 23 | A | ~thedrive.com (how to drive one of the world's most insane road courses), bathurst.nsw.gov.au (the circuit)
+> Duas pistas em uma: retas longas embaixo e, no alto da montanha, curvas cegas entre muros. Aprenda o alto devagar.
+1|Hell Corner|E|lenta|2ª||Curva de 90 graus. A saída vale toda a Mountain Straight.
+2|Griffins Bend|D|média|3ª||Inclinação contrária na saída: não acelere cedo demais.
+3|The Cutting|E|lenta|2ª||Esquerda íngreme entre muros. Ápice tardio e tração na subida.
+7|Reid Park|D-E|média|3ª||Cega em cristas. Muro na saída.
+9|Sulman Park|E|rápida|3ª-4ª||Fique perto do muro e olhe longe.
+11|McPhillamy Park|E|rápida|4ª||Crista cega: vire antes de enxergar a saída.
+13|Skyline|D|rápida|||A pista despenca. Freie com o carro reto, antes da descida.
+14|Esses|E-D|média|2ª-3ª||Em descida, cada perna mais lenta. Freio suave.
+17|The Dipper|E|lenta|2ª||A roda interna fica no ar. Deixe rolar.
+19|Forrest's Elbow|E|lenta|2ª||Paciência: a saída vale a Conrod Straight, a mais longa.
+20|The Chase|D-E|média|2ª-3ª||A entrada à direita é de pé embaixo. A freada para a esquerda é a mais forte da pista.
+23|Murray's|E|lenta|2ª||Última chance de ultrapassar. Freie reto.
+
+# suzuka | Suzuka (Kansai no AMS2) | suzuka,kansai | EVO AMS2 | 5.807 | 18 | H | ~tracktitan.io/post/suzuka-track-guide, en.wikipedia.org/wiki/Suzuka_Circuit
+> A pista cruza por cima dela mesma. Os esses do começo são o teste de ritmo: perdeu a linha na primeira, paga até a Dunlop.
+1|Curva 1|D|rápida|||Entre rápido e vá freando até a 2.
+2|Curva 2|D|média|3ª||Fecha. Ápice tardio.
+3|Esses|E|rápida|4ª||Fique perto da zebra e não abra na saída.
+4|Esses|D|rápida|4ª||Alívio, não freio.
+5|Esses|E|rápida|3ª-4ª||Sacrifique para preparar a próxima.
+6|Esses|D|média|3ª||A mais lenta da sequência.
+7|Dunlop|E|rápida|||Subida longa. Volante constante e pé firme.
+8|Degner 1|D|rápida|4ª||Pouca zebra: a brita está logo ali.
+9|Degner 2|D|média|3ª||Freie reto entre as duas.
+11|Hairpin|E|lenta|1ª-2ª||Freada com o carro ainda torto. Ápice tardio.
+12|Curva 200R|D|pé embaixo|||Longa. Termine à direita para a Spoon.
+13|Spoon, entrada|E|média|3ª-4ª||Leve velocidade para o primeiro ápice.
+14|Spoon, saída|E|média|3ª||Espere: a saída vale até a chicane.
+15|130R|E|rápida|||De pé embaixo ou com alívio, conforme o carro.
+16|Chicane Casio|D-E|lenta|1ª-2ª||Freada forte, melhor ponto de ultrapassagem.
+18|Curva 18|D|rápida|||Acelere progressivo em descida.
+
+# donington | Donington Park | donington | EVO AMS2 | 4.020 | 12 | H | driver61.com/circuit-guide/donington, tracktitan.io/post/donington-park-track-guide
+> Fluida até a Coppice e travada no trecho GP. O traçado National termina na Goddards.
+1|Redgate|D|média|2ª-3ª|No fim do muro dos boxes|Vire tarde para abrir uma curva que passa de 90 graus.
+2|Hollywood|D|rápida|||Acelerando, já posicionando para as Craner.
+3|Craner Curves|E|rápida|||Um alívio ou toque nos GT. Entrada suave e ápice tardio.
+4|Old Hairpin|D|média|3ª|Com o volante reto|Não vá demais para a direita. Leve velocidade para a subida.
+5|Starkey's|E|rápida|||Sem freio: solta a traseira.
+6|Schwantz||rápida|||Fique à direita. Virar cedo joga você para fora na próxima.
+7|McLean's|D|média|3ª|Sem referência boa: use o meio da pista e o trecho reto|Há uma ondulação na saída.
+8|Coppice|D|média|3ª|Pela zebra da esquerda, em subida|Ápice cego depois da crista. É a mais importante: abre a maior reta.
+9|Fogarty Esses|E-D|média|2ª||Só no traçado GP.
+11|Melbourne Hairpin|D|lenta|1ª-2ª||Descida e ponto de ultrapassagem.
+12|Goddards|E|lenta|1ª-2ª||No National, vira uma chicane com salsicha vermelha: evite.
+
+# redbull | Red Bull Ring (Spielberg) | red bull,spielberg,osterreich,zeltweg | EVO AMS2 | 4.318 | 10 | H | simracingsetup.com/f1-24/f1-24-austria-track-guide
+> Poucas curvas e muita subida. As três primeiras são freada e tração; a segunda metade é de embalo.
+1|Niki Lauda|D|média|3ª||A subida ajuda a frear. Deixe o carro ir até a zebra de saída sem passar dela.
+2|Curva 2|E|pé embaixo|||Só um desvio na subida.
+3|Remus|D|lenta|1ª-2ª||Melhor ponto de ultrapassagem. Ápice tardio e cego.
+4|Schlossgold|D|média|2ª-3ª||Em descida: fácil passar do ponto. Brita por fora.
+6|Rauch|E|rápida|3ª-4ª||Toque curto no freio para girar.
+7|Würth|E|rápida|4ª||Junto à zebra interna, sem montar.
+8|Curva 8||rápida|||Abra o volante na saída.
+9|Rindt|D|rápida|4ª||Descida com crista: alívio ou toque e use a zebra de saída.
+10|Red Bull Mobile|D|rápida|3ª-4ª||Freio leve e saída larga. Atenção aos limites.
+
+# nurburgringgp | Nürburgring GP | nurburgring,nürburgring | EVO AMS2 | 5.148 | 15 | H | coachdaveacademy.com/tutorials/nurburgring-grand-prix-circuit-track-guide
+> Técnica no estádio e fluida depois. O traçado Sprint corta a Mercedes Arena.
+1|Yokohama-S|D|lenta|1ª-2ª|Placa de 100 m|Hairpin em descida: freie reto e saia cedo.
+2|Mercedes Arena|E|média|2ª||Só um toque.
+3|Mercedes Arena|E|lenta|1ª-2ª|Uns 5 m antes de a escapatória mudar de verde para cinza|Inclinação contrária.
+4|Mercedes Arena, saída|D|média|2ª||Vire cedo e controle a traseira ao acelerar.
+5|Valvoline|E|média|3ª|Quando a escapatória volta a ser zebra|Descida inclinada: não monte na zebra.
+6|Ford|D|média|2ª|Onde a zebra externa acaba|Acelere cedo.
+7|Dunlop Kehre|D|lenta|2ª|Entre o remendo cinza e a zebra|Ponto mais baixo. Leve freio e acelere progressivo na subida.
+8|Schumacher S|E|rápida|||Alívio pequeno, raspando a zebra.
+9|Schumacher S|D|rápida|||Use toda a saída.
+10|Kumho|E|média|3ª|Placa de 100 m|Abrir demais estraga a próxima.
+11|Bit|D|média|3ª||Toque leve. Leva à reta mais longa.
+12|Curva 12|D|pé embaixo|||
+13|NGK, entrada|E|média|2ª-3ª|Entre as placas de 100 e 50 m|Longe do bloco de concreto.
+14|NGK, saída|D|média|||Zebra interna, se a altura do carro permitir.
+15|Coca-Cola|D|média|2ª|Sem marca: julgue pela distância até o ápice|Junto ao muro interno e tração para a reta.
+
+# nordschleife | Nürburgring Nordschleife | nordschleife,24h | EVO AMS2 | 20.832 | 73 | H | coachdaveacademy.com/tutorials/acc-track-guide-nurburgring-nordschleife
+> São 20,8 km: estude por trechos. Quase não há placas, então use pontes, cercas e mudanças de asfalto. Em caso de dúvida, alivie antes das cristas.
+1|Hatzenbach|E-D|média|3ª||Sequência de ritmo. Corte pouco: as zebras molhadas ou altas desequilibram.
+2|Flugplatz|D|rápida|4ª-5ª||Crista cega: alivie antes, com o volante reto no salto.
+3|Schwedenkreuz|E|rápida|||Crista e curva juntas. Freie só depois, em linha reta.
+4|Aremberg|D|média|3ª||Freada forte e saída à esquerda, para a descida.
+5|Fuchsröhre|E|rápida|||Descida de pé embaixo. O carro bate no fundo na compressão.
+6|Adenauer Forst|E-D|lenta|2ª||Chicane cega e traiçoeira. Freie cedo.
+7|Metzgesfeld|E|média|3ª-4ª||Duas esquerdas: a segunda fecha.
+8|Kallenhard|D|média|3ª||Evite as zebras e use a inclinação.
+9|Wehrseifen||lenta|2ª||Descida longa de freio. Paciência.
+10|Breidscheid|E-D|média|3ª||Ponto mais baixo. A direita em subida segura muito.
+11|Bergwerk|D|média|2ª-3ª||A saída mais importante: vêm quilômetros de subida.
+12|Kesselchen e Mutkurve|E|rápida|5ª||Mutkurve quer dizer curva da coragem: suavidade.
+13|Karussell|E|lenta|2ª||Ponha as rodas esquerdas no concreto inclinado e deixe a parede guiar. Saia só no fim.
+14|Hohe Acht|D|média|3ª||Ponto mais alto. Sequência estreita logo depois.
+15|Wippermann|E-D|média|3ª-4ª||Zebras baixas podem ser usadas.
+16|Eschbach e Brünnchen|D|média|3ª||Descida e subida. Ponto clássico de rodadas.
+17|Pflanzgarten|D|rápida|4ª||Freie antes da queda. O segundo salto pede volante reto.
+18|Schwalbenschwanz|D|média|3ª-4ª||Segue o Karussell pequeno, à esquerda.
+19|Galgenkopf|D|rápida|4ª||Abre a reta Döttinger Höhe, de mais de 2 km.
+20|Tiergarten e Hohenrain|E-D|média|2ª||Quase de pé embaixo e então freada forte para a chicane.
+
+# oulton | Oulton Park | oulton | EVO AMS2 | 4.332 | 17 | H | coachdaveacademy.com/tutorials/oulton-park-track-guide
+> Estreita, ondulada e cercada de grama. Ritmo e confiança contam mais que freada tardia.
+1|Old Hall|D|média|3ª|Quando a linha branca da esquerda acaba|Priorize a saída e use a zebra.
+2|Denton's||pé embaixo|||Posiciona para a Cascades.
+3|Cascades|E|média|3ª|Na depressão grande do asfalto|Descida. Comece bem à direita.
+4|Island Bend|E|rápida|||Alivie ao chegar à zebra interna.
+5|Shell Oils|D|lenta|2ª|No primeiro bloco laranja externo|Hairpin inclinado de dois ápices. Acelere antes do segundo.
+7|Britten's|E-D|lenta|2ª|Na mancha de concreto, à direita|Antecipe a troca de direção.
+10|Hislop's|D-E|lenta|2ª|Na cabine verde, depois da placa 1|Use a parte plana da zebra.
+12|Knickerbrook|D|média|||Só um toque no freio.
+13|Clay Hill|E|rápida|||Subida de pé embaixo, com ápice tardio.
+15|Druids|D|média|3ª|Assim que o carro endireitar|Dois ápices: role até o segundo.
+16|Lodge|D|média|2ª|Na placa branca, à esquerda|Desce e sobe. Vire antes do que parece e cuidado com a traseira.
+17|Deer Leap||rápida|||Por dentro, até a linha.
+
+# kyalami | Kyalami | kyalami | EVO AMS2 | 4.522 | 16 | A | ~kyalamigrandprixcircuit.com/grand-prix-circuit, tracktitan.io/post/kyalami-track-guide
+> Altitude, calor e muito sobe e desce. O traçado antigo do AMS2 é outro: estes nomes valem para o atual.
+1|The Kink||pé embaixo|||No meio da reta dos boxes.
+2|Crowthorne||média|2ª-3ª|Perto da placa de 100 m|Descida longa antes da freada.
+3|Jukskei Sweep||rápida|||Trecho mais rápido. Entrada suave.
+4|Barbeque||rápida|||Pouca margem de erro. Leve embalo para a reta.
+5|Sunset|D|rápida|3ª-4ª||Média-rápida em descida.
+6|Clubhouse|E|lenta|2ª||Curva lenta: saída para a subida.
+8|The Esses||média|3ª||Descida com troca de direção. Prepare a última perna.
+10|Leeukop||lenta|1ª-2ª|Uns 50 m antes|Cega depois de uma subida, a mais fechada da pista.
+11|Mineshaft|E|rápida|||Despenca no fim da reta de trás. Confie na referência.
+12|The Crocodiles||média|2ª-3ª||Sequência apertada em subida.
+14|Cheetah||média|3ª||Já pense na última.
+16|Ingwe||média|2ª-3ª||A saída vale a reta inteira.
+
+# hungaroring | Hungaroring | hungaroring | AMS2 | 4.381 | 14 | H | coachdaveacademy.com/tutorials/hungaroring-track-guide
+> Uma curva atrás da outra, quase sem descanso. Entrar devagar em cada uma protege a seguinte.
+1|Curva 1|D|lenta|2ª|Placa de 100 m, à esquerda|Fecha na entrada e abre na saída. Ápice tardio.
+2|Curva 2|E|média|2ª|Quando a zebra da direita começa|Descida longa: gire com o freio.
+3|Curva 3|D|pé embaixo|||Vale a subida até a 4.
+4|Curva 4|E|rápida|4ª|Quando a zebra começa|Ápice cego em subida. Vire antes do que parece.
+5|Curva 5|D|média|3ª|Onde a barreira de pneus vira guard-rail|Longa: ápice tardio.
+6|Chicane|D-E|lenta|2ª|No começo da zebra|Rodas internas na salsicha laranja e paciência no acelerador.
+8|Curva 8|E|média|3ª|Logo depois do poste, à esquerda|Entre devagar.
+9|Curva 9|D|média|2ª||Ápice pouco depois da metade da zebra.
+10|Curva 10|E|pé embaixo|||
+11|Curva 11|D|rápida|3ª-4ª|Logo depois do começo da zebra|A traseira tende a escapar.
+12|Curva 12|D|média|2ª|No posto de fiscal externo|Freada mais forte do setor final.
+13|Curva 13|E|lenta|2ª|Ao passar sob o painel|Meia-volta: ápice do meio para o fim.
+14|Curva 14|D|média|2ª-3ª|Pouco antes do posto de fiscal|Acelere da metade em diante.
+
+# snetterton | Snetterton 300 | snetterton | AMS2 | 4.779 | 12 | H | driver61.com/circuit-guide/snetterton-300
+> Plana, com duas retas e um miolo técnico. Os limites de pista são vigiados por sensores.
+1|Riches|D|rápida||Placa de 3 listras ou linha branca que cruza a pista|Dois ápices. Freio leve para não sobrecarregar a frente.
+2|Montreal|D|lenta||Placas de 3, 2 e 1 listras|A mais fechada. Ápice bem para o fim.
+3|Palmer|E|rápida|||Alívio suave. Zebra do primeiro quarto em diante.
+4|Agostini|E|lenta||Pelas placas|Ápice a três quartos da curva.
+5|Hamilton||média|||Freio leve ou alívio, usando a zebra externa.
+6|Oggies|D|lenta||Estime a distância: a placa da esquerda vem tarde|Abre na saída.
+7|Williams|D|média|||Vale a Bentley Straight inteira.
+8|Brundle|E|média||Placa de 3 listras|Freia-se virando. Fique à esquerda depois do ápice.
+9|Nelson|D|lenta|||Longe da salsicha grande.
+10|Bomb Hole|D|média|||A inclinação puxa o carro: vire cedo e suave.
+11|Coram|D|rápida|||Meia-volta longa. Começa de pé embaixo e termina freando.
+12|Murrays|E|lenta|||Freada ainda virando. Procure a zebra de saída cedo.
+
+# montreal | Montreal (Gilles Villeneuve) | montreal,villeneuve | AMS2 | 4.361 | 14 | H | simracingsetup.com/f1-24/f1-24-canada-track-guide
+> Retas e chicanes, com muro na saída de quase todas. Freio e tração.
+1|Senna|E|média|3ª|Pouco antes do fim da faixa de concreto|Só prepara a próxima.
+2|Virage Senna|D|lenta|2ª||Sem tocar na zebra interna. Marcha acima cedo.
+3|Chicane 3-4|D-E|média|3ª-4ª||Zebra da primeira e saída rente ao muro.
+5|Curva 5|D|pé embaixo|||Fique à direita.
+6|Chicane 6-7|E-D|média|2ª-3ª|Depois da placa de 100 m|Endireite antes de acelerar.
+8|Chicane 8-9|D-E|média|3ª||A zebra da segunda perna é a mais dura.
+10|L'Epingle|D|lenta|1ª-2ª||Hairpin. A saída vale a maior reta.
+13|Muro dos Campeões|D-E|média|3ª|Entre as placas de 100 e 50 m|Salte pouco na segunda zebra: o muro espera na saída.
+
+# monaco | Azure Circuit (Mônaco) | azure,monaco | AMS2 | 3.337 | 19 | H | ~en.wikipedia.org/wiki/Circuit_de_Monaco
+> Rua sem margem nenhuma. Faça voltas a 90% e vá encostando nos muros.
+1|Sainte-Dévote|D|lenta|2ª||Quase 90 graus, com muro na saída da subida.
+2|Beau Rivage||pé embaixo|||Subida sinuosa.
+3|Massenet|E|média|3ª-4ª||Longa e cega. Fique por dentro.
+4|Casino|D|média|3ª||Desvie da ondulação na descida.
+5|Mirabeau|D|lenta|2ª||Freada em descida.
+6|Hairpin|E|lenta|1ª||A mais lenta: volante todo virado.
+7|Portier|D|lenta|2ª||Duas direitas. A segunda abre o túnel.
+9|Túnel|D|pé embaixo|||Atenção à mudança de luz.
+10|Nouvelle Chicane|E-D|lenta|2ª||Freada ondulada em descida. Único ponto real de ultrapassagem.
+12|Tabac|E|rápida|3ª-4ª||Muito embalo, com muro na saída.
+13|Piscine|E-D|rápida|4ª||Primeira chicane quase sem freio; a segunda, mais lenta.
+18|Rascasse|D|lenta|1ª-2ª||Freia-se virando para a esquerda.
+19|Antony Noghès|D|lenta|2ª||Crista. Tração curta até a linha.
+
+# roadamerica | Road America | road america | AMS2 | 6.515 | 14 | H | ~roadamerica.com (track notes)
+> Três retas enormes ligadas por curvas de 90 graus. As curvas 3, 5 e 14 valem mais pela saída que pela freada.
+1|Curva 1|D|média|3ª||Rápida para o tamanho dela: leve velocidade.
+3|Curva 3|D|média|2ª-3ª||Abre a Moraine Sweep.
+5|Curva 5|E|lenta|2ª||Freada forte em descida. Principal ponto de ultrapassagem.
+6|Curva 6|E|média|2ª||Subida cega sob a ponte.
+7|Curva 7|D|média|3ª||Pouco freio.
+8|Hurry Downs|E|média|2ª-3ª||Entrada para o Carousel.
+9|Carousel|D|rápida|3ª||Muito longo: volante e pé constantes, saindo para o Kink.
+11|Kink|D|rápida|||Só vá de pé embaixo quando tiver certeza: o muro fica perto.
+12|Canada Corner|D|lenta|2ª||Freada de velocidade máxima. Não atrase demais.
+13|Bill Mitchell|E|rápida|||Subida sob a ponte.
+14|Curva 14|D|média|2ª-3ª||Subida até a linha: tração acima de tudo.
+
+# hockenheim | Hockenheim | hockenheim | AMS2 | 4.574 | 17 | H | ~en.wikipedia.org/wiki/Hockenheimring
+> Um hairpin no fim da Parabolika e o estádio no final. O traçado antigo, pela floresta, é outra pista.
+1|Nordkurve|D|rápida|4ª||Embalo. Saída até a zebra, sem passar.
+2|Curva 2|D|média|2ª||Vale a Parabolika, junto com as duas seguintes.
+3|Curva 3|E|média|3ª||Fique por dentro.
+5|Parabolika|E|pé embaixo|||Longa e em arco. Vá para a esquerda antes da freada.
+6|Spitzkehre|D|lenta|1ª-2ª||Hairpin e ponto de ultrapassagem. Ápice tardio.
+8|Mercedes|E|média|3ª||Entrada em descida suave. A curva seguinte vem logo.
+12|Mobil 1|D|rápida|4ª||Entrada do estádio: freio leve e muita confiança.
+13|Sachs|E|lenta|2ª||Hairpin inclinado: vire cedo.
+16|Südkurve|D|média|3ª||Duas direitas: a primeira sacrifica para a segunda.
+
+# jerez | Jerez | jerez | AMS2 | 4.428 | 13 | H | ~en.wikipedia.org/wiki/Circuito_de_Jerez
+> Fluida e com poucas retas. Paciência com o acelerador: gasta pneu traseiro.
+1|Expo 92|D|média|2ª-3ª||Subida suave na entrada.
+2|Michelin|D|lenta|2ª||Hairpin. Saída limpa.
+3|Curva 3|E|rápida|||Embalo para a 4.
+4|Curva 4|E|rápida|||Alívio e posição para a longa direita.
+5|Sito Pons|D|rápida|3ª-4ª||Muito longa. A saída vale a maior reta.
+6|Dani Pedrosa|D|lenta|1ª-2ª||Freada mais forte e ultrapassagem.
+7|Curva 7|E|média|3ª||
+8|Curva 8|E|média|3ª||Leve velocidade para a reta curta.
+9|Curva 9|D|média|2ª-3ª||Prepara a 10.
+10|Curva 10|D|média|2ª-3ª||Acelere cedo.
+11|Crivillé|D|rápida|4ª||Rápida: aqui se separa quem confia.
+12|Ferrari|D|rápida|||Pode ter chicane antes, conforme o traçado.
+13|Jorge Lorenzo|E|lenta|1ª-2ª||Hairpin final: ataque ou defesa.
+
+# estoril | Cascais (Estoril) | cascais,estoril | AMS2 | 4.182 | 13 | H | ~en.wikipedia.org/wiki/Circuito_do_Estoril
+> Reta de quase 1 km e uma última curva longuíssima. O vento atrapalha as freadas.
+1|Curva 1|D|média|3ª||Freada forte no fim da reta.
+2|Curva 2|D|média|3ª||Descida. Emenda com a anterior.
+3|Lamy|E|lenta|2ª||Hairpin em descida.
+4|Curva 4|D|média|2ª||Saída para a reta de trás.
+6|Parabolica interior|E|média|2ª-3ª||Freada no fim da reta de trás, ponto de ultrapassagem.
+9|Chicane|E-D|lenta|1ª||A mais lenta, em subida. Tração difícil.
+10|Esses|E-D|rápida|3ª-4ª||Ritmo até a última.
+13|Parabolica Ayrton Senna|D|rápida|4ª||Longa e abre aos poucos: pise cedo e deixe o carro correr até a reta.
+
+# istanbul | Istanbul Park | istanbul | AMS2 | 5.338 | 14 | A | ~en.wikipedia.org/wiki/Istanbul_Park
+> Anti-horária e com muito relevo. A curva 8, de quatro ápices, castiga o pneu dianteiro direito.
+1|Curva 1|E|média|3ª||Queda cega logo depois da reta.
+2|Curva 2|D|rápida|||Acelerando na descida.
+3|Curva 3|E|média|3ª||
+5|Curva 5|D|média|2ª-3ª||Prepara a 6.
+7|Curva 7|D|média|2ª-3ª||Saída para a sequência rápida.
+8|Curva 8|E|rápida|4ª-5ª||Quatro ápices: uma virada só, volante quieto e pé constante.
+9|Chicane 9-10|E-D|média|2ª-3ª||Saída para a reta de trás.
+11|Curva 11|D|pé embaixo|||Subida cega.
+12|Curva 12|E|lenta|2ª||Freada mais forte e ultrapassagem.
+13|Curva 13|D|lenta|2ª||Não abra.
+14|Curva 14|E|lenta|2ª||Tração para a reta.
+
+# vir | Virginia (VIR) | virginia | AMS2 | 5.263 | 17 | H | ~en.wikipedia.org/wiki/Virginia_International_Raceway
+> Grama nos dois lados e trechos cegos. Os esses em subida são de embalo; a Oak Tree vale a reta de trás.
+1|Horse Shoe|D|média|2ª-3ª||Longa: ápice bem tardio.
+3|NASCAR Bend|E|média|3ª||
+4|Left Hook|E|média|2ª||Paciência antes de acelerar.
+6|Snake|E-D|rápida|||Corte as zebras em linha reta.
+7|Climbing Esses|E-D|rápida|4ª-5ª||Quanto menos volante, melhor. Um pneu na grama acaba com a volta.
+10|South Bend|E|rápida|3ª-4ª||Crista cega: freie leve antes, nunca no topo.
+11|Oak Tree|D|média|2ª||Duas direitas. A segunda abre a reta mais longa.
+14|Roller Coaster|E-D|média|2ª-3ª||Um Saca-rolha em miniatura: mire a saída.
+17|Hog Pen||rápida|3ª||Descida para a reta dos boxes. Não alivie no meio.
+
+# mosport | Mosport (Canadian Tire) | mosport,canadian tire | AMS2 | 3.957 | 10 | H | ~en.wikipedia.org/wiki/Canadian_Tire_Motorsport_Park
+> Velha guarda: rápida, cega e com pouca escapatória. Respeite a curva 2.
+1|Curva 1|D|rápida|3ª-4ª||Freio leve e boa saída.
+2|Clayton|E|rápida|4ª||Descida cega de dois ápices. Vire por referência e tenha paciência.
+3|Quebec|D|média|3ª||Ápice tardio.
+4|Curva 4|E|rápida|||Descida: posicione para a freada em subida.
+5|Moss|D|lenta|2ª||Duas direitas. A segunda vale a reta Andretti inteira.
+8|Curva 8|D|rápida|4ª||Freada de alta velocidade em crista.
+9|Curva 9|E|média|3ª||Só prepara a última.
+10|White's|D|média|3ª||Acelerador cedo até a linha.
+
+# adelaide | Adelaide | adelaide | AMS2 | 3.780 | 16 | H | ~en.wikipedia.org/wiki/Adelaide_Street_Circuit
+> Rua larga e ondulada, com esquinas de 90 graus. A chicane Senna e a curva rápida do traçado curto decidem a volta.
+1|Chicane Senna|E-D|média|2ª-3ª||Encoste nas zebras sem saltar.
+3|Wakefield Road|E|rápida|||Rápida, para a subida curta.
+4|Esquinas de 90 graus||lenta|2ª||Mesma receita em todas: freie reto, ápice tardio e muro na saída.
+8|Curva 8 (traçado curto)||rápida|4ª||Varrida rápida junto ao muro. Construa a velocidade aos poucos.
+11|Brewery Bend|D|rápida|||Vale a reta Brabham.
+14|Hairpin|D|lenta|1ª-2ª||Fim da maior reta e ponto de ultrapassagem.
+16|Racetrack Hairpin|D|lenta|1ª-2ª||Tração para a reta dos boxes.
+
+# cadwell | Cadwell Park | cadwell | AMS2 | 3.500 | 14 | H | ~evo.co.uk (circuit in detail)
+> Estreitíssima e linda. Um carro largo ocupa meia pista: precisão antes de velocidade.
+1|Coppice|E|rápida|||Subida rápida e cega.
+2|Charlies|D|média|3ª||Duas direitas. A segunda abre a reta Park.
+4|Park|D|média|2ª-3ª||Há uma depressão escondida na freada.
+5|Chris Curve|D|rápida|3ª||Longa e constante: pé quieto.
+6|Gooseneck|D-E|rápida|3ª||A mais técnica: descida com troca de direção.
+8|Mansfield|E|média|2ª||Freada em descida.
+9|The Mountain|E-D|lenta|2ª||Salto na subida: volante reto ao decolar.
+11|Hall Bends|E-D|média|2ª||Ritmo entre as árvores.
+13|Hairpin|E|lenta|1ª||Paciência.
+14|Barn|D|média|2ª||Saída para a reta.
+
+# ascurra | Ascurra | ascurra | AMS2 ||||
+# brasilia | Brasília | brasilia,brasília | AMS2 ||||
+# buenosaires | Buenos Aires | buenos aires | AMS2 ||||
+# buskerud | Buskerud | buskerud | AMS2 ||||
+# campogrande | Campo Grande | campo grande | AMS2 ||||
+# cascavel | Cascavel | cascavel | AMS2 ||||
+# cleveland | Cleveland | cleveland | AMS2 ||||
+# cordoba | Córdoba | cordoba,córdoba | AMS2 ||||
+# curitiba | Curitiba | curitiba | AMS2 ||||
+# curvelo | Curvelo | curvelo | AMS2 ||||
+# fontana | Fontana | fontana,auto club | AMS2 ||||
+# foz | Foz | foz | AMS2 ||||
+# galeao | Aeroporto do Galeão | galeao,galeão | AMS2 ||||
+# gateway | Gateway | gateway | AMS2 ||||
+# goiania | Goiânia | goiania,goiânia | AMS2 ||||
+# granjaviana | Granja Viana | granja | AMS2 ||||
+# guapore | Guaporé | guapore,guaporé | AMS2 ||||
+# ibarra | Ibarra | ibarra | AMS2 ||||
+# jacarepagua | Jacarepaguá | jacarepagua,jacarepaguá | AMS2 ||||
+# londrina | Londrina | londrina | AMS2 ||||
+# ortona | Ortona | ortona | AMS2 ||||
+# pocono | Pocono | pocono | AMS2 ||||
+# salvador | Salvador | salvador | AMS2 ||||
+# santacruz | Santa Cruz do Sul | santa cruz | AMS2 ||||
+# speedland | Speedland | speedland | AMS2 ||||
+# taruma | Tarumã | taruma,tarumã | AMS2 ||||
+# termas | Termas de Río Hondo | termas | AMS2 ||||
+# tykki | Tykki | tykki | AMS2 ||||
+# velocitta | Velo Città | velo citt,velocitt | AMS2 ||||
+# velopark | Velopark | velopark | AMS2 ||||

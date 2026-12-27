@@ -160,7 +160,7 @@ pub fn known_tracks(sim: Sim, roots: &Roots) -> Vec<String> {
     v
 }
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)

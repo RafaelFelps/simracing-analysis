@@ -1,7 +1,7 @@
 use crate::hotkey::{self, Hotkey};
 use crate::overlay::OverlayCfg;
 use crate::theme::*;
-use crate::views::{self, pov::Pov, sessions::ListView, setups::SetupsView};
+use crate::views::{self, guide::GuideView, pov::Pov, sessions::ListView, setups::SetupsView};
 use anyhow::Result;
 use eframe::egui::{self, *};
 use serde::{Deserialize, Serialize};
@@ -102,6 +102,7 @@ pub struct App {
     pub ref_id: Option<i64>,
     pub pair: Option<Pair>,
     pub guide: Option<LiveRef>,
+    pub guides: GuideView,
     pub guide_window: crate::charts::Span,
     pub flows: Vec<Flow>,
     pub pov: Pov,
@@ -159,6 +160,7 @@ impl App {
             ref_id: None,
             pair: None,
             guide: None,
+            guides: GuideView::default(),
             guide_window: crate::charts::Span::full(1.0),
             pov: Pov::default(),
             setups: SetupsView::default(),
@@ -901,6 +903,10 @@ mod tests {
         app.run_confirmed(Confirm::Session(mine.session_id));
         frame(&mut app, &ctx, vec![]);
         assert!(app.page == Page::List);
+        // Guia de pista: estudar uma pista sem nenhuma volta nela.
+        click(&mut app, &ctx, "Guia de pista");
+        click(&mut app, &ctx, "Interlagos");
+        assert_eq!(app.guides.open, Some("interlagos"));
         app.shared.stop.store(true, Relaxed);
     }
 
@@ -939,9 +945,76 @@ mod tests {
         app.pov.show_top();
         app.corner_tab = 0;
         shot(&mut app, "curva-cima");
+        app.pov.t += 1.0;
+        app.pov.zoom(3.0);
+        shot(&mut app, "carro");
         app.page = Page::Corner(None);
+        app.pov.zoom(1.0);
         shot(&mut app, "volta");
+        app.view = View::Guide;
+        app.guides.open = Some("monza");
+        shot(&mut app, "guia");
+        app.guides.mine = true;
+        shot(&mut app, "guia-minhas");
+        app.guides.open = Some("goiania");
+        app.guides.mine = false;
+        shot(&mut app, "guia-vazio");
         app.shared.stop.store(true, Relaxed);
+    }
+
+    /// O modelo do carro de vários ângulos, em uma imagem só.
+    #[test]
+    #[ignore = "gera imagens, não verifica nada"]
+    fn draw_car() {
+        let out = PathBuf::from(std::env::var("SRA_TELAS").expect("SRA_TELAS"));
+        let ctx = Context::default();
+        let mut atlas = Atlas::default();
+        let img = atlas.paint(&ctx, true, |ui| {
+            for (i, (turn, up)) in [
+                (0.0f32, 2.7f32),
+                (0.6, 2.2),
+                (1.45, 1.2),
+                (2.5, 2.0),
+                (3.1, 1.4),
+                (0.3, 7.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mid = pos2(230.0 + (i % 3) as f32 * 450.0, 230.0 + (i / 3) as f32 * 410.0);
+                let eye = [-8.0 * turn.cos(), up, 8.0 * turn.sin()];
+                let len = |v: [f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                let target = [0.0, 0.6, 0.0];
+                let f: [f32; 3] = std::array::from_fn(|i| target[i] - eye[i]);
+                let f = f.map(|v| v / len(f));
+                let r = [-f[2], 0.0, f[0]];
+                let r = r.map(|v| v / len(r));
+                let u = [
+                    r[1] * f[2] - r[2] * f[1],
+                    r[2] * f[0] - r[0] * f[2],
+                    r[0] * f[1] - r[1] * f[0],
+                ];
+                let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                let pose = crate::car3d::Pose {
+                    at: [0.0; 3],
+                    forward: [1.0, 0.0],
+                    slope: 0.0,
+                };
+                let color = if i == 4 { crate::theme::REF } else { crate::theme::MINE };
+                let car = crate::car3d::Car {
+                    pose,
+                    color,
+                    fade: 0.0,
+                    lift: 0.0,
+                };
+                let all = ui.max_rect();
+                crate::car3d::draw(ui.painter(), Id::unique(("modelo", i)), all, &[car], |q| {
+                    let d: [f32; 3] = std::array::from_fn(|i| q[i] - eye[i]);
+                    Some((mid + vec2(dot(d, r), -dot(d, u)) * (640.0 / dot(d, f)), dot(d, f)))
+                });
+            }
+        });
+        save_png(&out.join("modelo.png"), &img).unwrap();
     }
 
     /// Imagem simples: o `ColorImage` do egui não deixa alterar os pixels.
@@ -953,6 +1026,12 @@ mod tests {
     impl Atlas {
         /// Os quadros de aquecimento só acomodam o layout; não vale a pena pintá-los.
         fn frame(&mut self, app: &mut App, ctx: &Context, paint: bool) -> ColorImage {
+            self.paint(ctx, paint, |ui| {
+                eframe::App::ui(app, ui, &mut eframe::Frame::_new_kittest())
+            })
+        }
+
+        fn paint(&mut self, ctx: &Context, paint: bool, mut draw: impl FnMut(&mut Ui)) -> ColorImage {
             let size = [1360usize, 860];
             let input = RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0] as f32, size[1] as f32))),
@@ -960,7 +1039,7 @@ mod tests {
                 time: Some(ctx.input(|i| i.time) + 1.0),
                 ..Default::default()
             };
-            let mut out = ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut eframe::Frame::_new_kittest()));
+            let mut out = ctx.run_ui(input, |ui| draw(ui));
             for (id, d) in out
                 .textures_delta
                 .set

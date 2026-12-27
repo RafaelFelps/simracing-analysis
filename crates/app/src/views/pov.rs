@@ -1,6 +1,7 @@
 //! Reprodução em 3D da volta, de trás do carro ou onboard, desenhada a partir da telemetria.
 
 use super::*;
+use crate::car3d::{self, Car, Pose};
 use crate::charts::meter;
 use sra_core::analysis::{Comparison, Grid as Lap};
 
@@ -42,6 +43,11 @@ impl Pov {
     #[cfg(test)]
     pub fn show_top(&mut self) {
         self.camera = Camera::Top;
+    }
+
+    #[cfg(test)]
+    pub fn zoom(&mut self, k: f32) {
+        (self.zoom, self.camera) = (k, Camera::Chase);
     }
 
     pub fn start(&mut self, t: f32) {
@@ -126,7 +132,7 @@ fn line_color(g: &Lap, i: usize, plain: Color32, pedals: bool) -> Color32 {
 /// A pista vista de cima, centrada no seu carro.
 fn top_view(p: &Painter, rect: Rect, c: &Comparison, v: &Pov, d: f32, gd: f32) {
     p.rect_filled(rect, 8, Color32::from_rgb(0x12, 0x17, 0x1f));
-    let k = rect.height() / 75.0 * v.zoom;
+    let k = rect.height() / 45.0 * v.zoom;
     let me = lerp3(&c.mine, d);
     let to = |q: [f32; 3]| rect.center() + vec2(q[0] - me[0], q[2] - me[2]) * k;
     let reach = rect.size().length() / k;
@@ -145,7 +151,7 @@ fn top_view(p: &Painter, rect: Rect, c: &Comparison, v: &Pov, d: f32, gd: f32) {
         road,
         Stroke::new(HALF_ROAD * 2.0 * k, Color32::from_rgb(0x40, 0x42, 0x45)),
     ));
-    for (g, at, color) in [(&c.reference, gd, REF), (&c.mine, d, MINE)] {
+    for (g, color) in [(&c.reference, REF), (&c.mine, MINE)] {
         for w in points(g).windows(2) {
             if w[1] == w[0] + 1 {
                 let color = line_color(g, w[0], color, v.pedals);
@@ -153,19 +159,11 @@ fn top_view(p: &Painter, rect: Rect, c: &Comparison, v: &Pov, d: f32, gd: f32) {
                 p.line_segment([at(w[0]), at(w[1])], Stroke::new(3.0, color));
             }
         }
-        let (a, b) = (lerp3(g, (at - 2.0).max(0.0)), lerp3(g, (at + 2.0).min(g.len)));
-        let f = vec2(b[0] - a[0], b[2] - a[2]).normalized();
-        let q = to(lerp3(g, at));
-        let part = |back: f32, front: f32, half: f32, color: Color32| {
-            let (f, r) = (f * k, f.rot90() * k);
-            let pts = [(back, -half), (front, -half), (front, half), (back, half)];
-            let pts = pts.map(|(x, y)| q + f * x + r * y).to_vec();
-            p.add(Shape::convex_polygon(pts, color, Stroke::new(1.0, PAGE)));
-        };
-        part(-2.3, 2.3, 0.95, color);
-        part(-1.3, 0.6, 0.7, color.lerp_to_gamma(Color32::BLACK, 0.6));
-        part(-2.4, -2.0, 1.0, color);
     }
+    let cars = [car(&c.reference, gd, REF), car(&c.mine, d, MINE)];
+    // De cima só o plano importa: a altura vira a profundidade.
+    let top = me[1] + 100.0;
+    car3d::draw(p, Id::unique("carros-cima"), rect, &cars, |q| Some((to(q), top - q[1])));
 }
 
 const HALF_ROAD: f32 = 6.0;
@@ -271,9 +269,17 @@ fn scene(painter: &Painter, rect: Rect, c: &Comparison, v: &Pov, span: (f32, f32
         return hud(&p, rect, c, d, ahead, v.by_distance);
     }
     let onboard = v.camera == Camera::Onboard;
-    let (back, up) = if onboard { (0.0, 1.15) } else { (9.0, 3.4) };
+    // Em perseguição, o zoom aproxima a câmera: ampliar a imagem tiraria o carro do quadro.
+    let near = v.zoom.clamp(0.4, 1.25);
+    let (back, up) = if onboard {
+        (0.0, 1.15)
+    } else {
+        (8.0 / near, 2.7 / near.sqrt())
+    };
     let mut cam = Cam::new(&c.mine, d, rect, back, up);
-    cam.f *= v.zoom;
+    if onboard {
+        cam.f *= v.zoom;
+    }
     p.rect_filled(rect, 8, Color32::from_rgb(0x1d, 0x2a, 0x3a));
     p.rect_filled(
         Rect::from_min_max(pos2(rect.left(), cam.center.y), rect.max),
@@ -347,75 +353,39 @@ fn scene(painter: &Painter, rect: Rect, c: &Comparison, v: &Pov, span: (f32, f32
 
     p.add(Shape::mesh(mesh));
 
-    let me = (!onboard).then_some((&c.mine, d, MINE));
-    let other = Some((&c.reference, gd, REF.gamma_multiply(0.55)));
-    // O carro mais distante primeiro.
-    let close = onboard && ahead < 3.0;
-    let other = other.filter(|_| !close);
-    let order = if ahead > -4.0 { [other, me] } else { [me, other] };
-    for (g, at, color) in order.into_iter().flatten() {
-        car(&p, &cam, g, at, color);
+    // O carro da frente muda de profundidade sozinho. No onboard, a referência colada em você
+    // cobriria a visão.
+    let mut cars = Vec::new();
+    if !onboard || ahead > 3.0 {
+        cars.push(car(&c.reference, gd, REF));
     }
+    if !onboard {
+        cars.push(car(&c.mine, d, MINE));
+    }
+    car3d::draw(&p, Id::unique("carros"), rect, &cars, |q| cam.project(q));
     hud(&p, rect, c, d, ahead, v.by_distance);
 }
 
-/// Um carro simples: caixa baixa com cabine, orientada pela trajetória.
-fn car(p: &Painter, cam: &Cam, g: &Lap, d: f32, color: Color32) {
+fn car(g: &Lap, d: f32, color: Color32) -> Car {
+    Car {
+        pose: pose(g, d),
+        color,
+        fade: if color == REF { 0.3 } else { 0.0 },
+        lift: if color == MINE { 0.3 } else { 0.0 },
+    }
+}
+
+/// Onde o carro está e para onde aponta, pela trajetória.
+fn pose(g: &Lap, d: f32) -> Pose {
     let at = |d: f32| lerp3(g, d.rem_euclid(g.len));
-    let (q, a, b) = (at(d), at(d - 2.0), at(d + 2.0));
+    let (a, b) = (at(d - 2.0), at(d + 2.0));
     let (x, z) = (b[0] - a[0], b[2] - a[2]);
     let h = x.hypot(z).max(0.01);
-    let (f, r) = ([x / h, z / h], [-z / h, x / h]);
-    let slope = (b[1] - a[1]) / h;
-    let solid = |back: f32, front: f32, half: f32, low: f32, high: f32, color: Color32| {
-        let pt = |along: f32, side: f32, up: f32| {
-            cam.project([
-                q[0] + f[0] * along + r[0] * side,
-                q[1] + slope * along + up,
-                q[2] + f[1] * along + r[1] * side,
-            ])
-            .map(|v| v.0)
-        };
-        let face = |pts: [(f32, f32, f32); 4], light: f32| {
-            let pts: Option<Vec<Pos2>> = pts.iter().map(|v| pt(v.0, v.1, v.2)).collect();
-            if let Some(pts) = pts {
-                let [cr, cg, cb, ca] = color.to_array();
-                let k = |c: u8| (c as f32 * light) as u8;
-                let fill = Color32::from_rgba_premultiplied(k(cr), k(cg), k(cb), ca);
-                p.add(Shape::convex_polygon(pts, fill, Stroke::NONE));
-            }
-        };
-        // Só as faces que a câmera, sempre atrás, pode ver.
-        let eye = (cam.eye[0] - q[0]) * r[0] + (cam.eye[2] - q[2]) * r[1];
-        if eye.abs() > half {
-            let s = half * eye.signum();
-            face(
-                [(back, s, low), (front, s, low), (front, s, high), (back, s, high)],
-                0.6,
-            );
-        }
-        face(
-            [
-                (back, -half, high),
-                (back, half, high),
-                (front, half, high),
-                (front, -half, high),
-            ],
-            1.0,
-        );
-        face(
-            [
-                (back, -half, low),
-                (back, half, low),
-                (back, half, high),
-                (back, -half, high),
-            ],
-            0.75,
-        );
-    };
-    solid(-2.2, 2.3, 0.95, 0.15, 0.7, color);
-    solid(-1.3, 0.7, 0.62, 0.7, 1.15, color.lerp_to_gamma(Color32::BLACK, 0.55));
-    solid(-2.3, -2.0, 0.95, 0.95, 1.05, color);
+    Pose {
+        at: at(d),
+        forward: [x / h, z / h],
+        slope: (b[1] - a[1]) / h,
+    }
 }
 
 fn hud(p: &Painter, rect: Rect, c: &Comparison, d: f32, ahead: f32, by_distance: bool) {

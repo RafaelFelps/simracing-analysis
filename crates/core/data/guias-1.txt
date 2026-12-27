@@ -1,0 +1,308 @@
+# monza | Monza | monza | LMU EVO AMS2 | 5.793 | 11 | H | coachdaveacademy.com/tutorials/autodromo-nazionale-monza-track-guide
+> Retas longas ligadas por chicanes. Freada forte em linha reta e saída limpa valem mais que velocidade no meio da curva.
+1|Variante del Rettifilo|D|lenta|1ª-2ª|Logo antes da placa de 150 m|Entre pela esquerda e busque um ápice tardio aliviando o freio aos poucos. Fuja da salsicha atrás da zebra.
+2|Rettifilo, segunda perna|E|lenta|2ª||Desfaça o volante cedo: é a saída para uma reta longa, e subir na zebra interna faz o carro patinar.
+3|Curva Grande|D|pé embaixo|||Volante suave, perto da zebra interna, e termine à direita para a Roggia.
+4|Variante della Roggia|E|lenta|2ª|Logo depois da placa de 150 m|Pense na saída. Ápice tardio, sem tocar na salsicha laranja.
+5|Roggia, segunda perna|D|média|2ª||Se precisar tirar todo o pé aqui, você entrou rápido demais na anterior.
+6|Lesmo 1|D|média|3ª|Uns 50 m antes do posto de fiscal, no guard-rail interno|O apoio da pista ajuda no ápice. Acelere firme e use a zebra de saída.
+7|Lesmo 2|D|média|3ª|Placa de 50 m|Mais fechada que a primeira. Ápice do meio para o fim e só a parte pintada da zebra.
+8|Variante Ascari, entrada|E|média|3ª|Quadrado laranja no guard-rail|Sacrifique a entrada: as três pernas são uma sequência só.
+9|Ascari, meio|D|rápida|||Pé quase cheio, sem exagerar, para não fechar a última perna.
+10|Ascari, saída|E|rápida|4ª||Use a zebra interna e toda a pista na saída.
+11|Parabolica|D|média|3ª|Placa de 100 m, à esquerda|Freie reto e comece a virar perto dos 50 m. Pise progressivamente e abra até o limite: vale a reta inteira.
+
+# spa | Spa-Francorchamps | spa,francorchamps | LMU EVO AMS2 | 7.004 | 19 | H | coachdaveacademy.com/tutorials/circuit-de-spa-francorchamps-track-guide
+> Muita subida e descida. O primeiro e o último setores são de potência; no do meio se ganha tempo com ritmo.
+1|La Source|D|lenta|1ª-2ª|Perto da placa de 100 m|Entre devagar e saia cedo, com ápice tardio. A saída vale até Les Combes.
+2|Eau Rouge|E|rápida|||Venha pela direita, junto ao muro dos boxes, e corte a zebra da esquerda sem perder velocidade.
+3|Raidillon|D|rápida|||Volante suave na compressão. Corrigir aqui custa caro: alivie antes, nunca no meio.
+4|Raidillon, topo|E|rápida|||Crista cega. Deixe o carro ir para a zebra de saída e endireite para a reta Kemmel.
+5|Les Combes|D|média|2ª-3ª|Perto da placa de 100 m|Solte o freio cedo e suba na zebra. Não fique muito tempo à direita.
+6|Les Combes, segunda perna|E|média|||Um alívio curto basta para o carro girar.
+7|Malmedy|D|média|3ª||Vire cedo e acelere progressivo na descida.
+8|Bruxelles|D|lenta|1ª-2ª|No começo da zebra da esquerda|Longa e em descida: freio até o ápice e paciência, porque acelerar cedo faz sair de frente.
+9|Curva 9|E|média|||Entre pela direita e acelere pouco antes do ápice tardio.
+10|Pouhon, primeira parte|E|rápida|3ª-4ª|Na metade da zebra de entrada, freando e virando juntos|Solte o freio cedo e mantenha a velocidade.
+11|Pouhon, segunda parte|E|rápida|||Volante constante e olhos no segundo ápice. Resolva a saída de frente antes dele.
+12|Fagnes|D|média|2ª-3ª|No começo da zebra da esquerda|Leve um pouco de freio até dentro da curva.
+13|Fagnes, segunda perna|E|média|3ª||Use a zebra interna e volte ao acelerador cedo.
+14|Campus|D|média|2ª|No começo da zebra de entrada|A saída importa mais que a entrada: abre o trecho mais rápido da volta.
+15|Paul Frère|D|rápida|||Vire quando a zebra acabar e fique de pé embaixo.
+16|Blanchimont|E|pé embaixo|||Posicione à direita e não toque na zebra interna.
+18|Bus Stop, entrada|D|lenta|1ª-2ª|Logo depois da linha branca sob o painel|Sacrifique a entrada em favor da saída.
+19|Bus Stop, saída|E|lenta|||Longe da salsicha. A tração aqui vale a reta dos boxes.
+
+# lemans | Le Mans (La Sarthe) | le mans,lemans,sarthe | LMU AMS2 | 13.626 | 38 | H | 24h-lemans.com/en/news/explore-the-24-hours-of-le-mans-circuit-turn-by-turn-60679, motorsportmagazine.com (a flying lap around Le Mans)
+> Pouca asa e retas enormes. Erros nas saídas de Tertre Rouge, Mulsanne e Arnage custam segundos até a freada seguinte.
+1|Curva Dunlop|D|pé embaixo|||Pede carro equilibrado, logo antes de uma freada forte.
+2|Chicane Dunlop|E-D|lenta|2ª||É fácil travar roda na descida. Encoste nas zebras sem montar nelas.
+3|Esses da floresta|E-D|rápida|||Sacrifique o primeiro apoio para sair bem posicionado para a Tertre Rouge.
+4|Tertre Rouge|D|rápida|||A saída mais importante da volta: abre a reta Mulsanne.
+5|Primeira chicane|D-E|lenta|2ª-3ª|Entre as placas de 150 e 100 m|Freada de velocidade máxima com pouca asa: comece com margem e vá atrasando.
+6|Segunda chicane|E-D|lenta|2ª-3ª||O carro chega leve. Freie reto e priorize a saída.
+7|Mulsanne|D|lenta|1ª-2ª||A freada começa num trecho em curva suave: endireite o carro antes de pisar forte.
+8|Indianapolis|D-E|média|2ª-3ª||Passe a direita rápida e freie já apontando para a esquerda inclinada, que segura mais do que parece.
+9|Arnage|D|lenta|1ª-2ª||A mais lenta da pista. Cuidado para não travar atrás e acelere em linha reta.
+10|Curvas Porsche|D-E|rápida|||Uma sequência só: errou a primeira, perdeu todas. O muro fica perto e há sujeira fora da linha.
+11|Esses do kartódromo|D-E|rápida|||Precisão e atenção aos limites de pista.
+12|Chicane Ford|E-D|média|2ª-3ª||Zebra da primeira esquerda e, no fim, a de saída.
+13|Última chicane|E-D|lenta|2ª||Ser agressivo demais desestabiliza o carro bem antes da reta dos boxes.
+
+# bahrain | Bahrain (Sakhir) | bahrain,sakhir | LMU | 5.412 | 15 | H | simracingsetup.com/f1-2022/f1-2022-bahrain-track-guide
+> Freadas fortes e tração em segunda marcha. O asfalto abrasivo castiga os pneus traseiros. O Outer usa só parte destas curvas.
+1|Curva 1|D|lenta|2ª||Freada mais forte da volta. Vire tarde para já acelerar na curva 2.
+2|Curva 2|E|rápida|||Acelerando, sobre a zebra interna.
+3|Curva 3|D|pé embaixo|||Mantenha o volante mínimo: segue uma reta longa.
+4|Curva 4|D|média|3ª||Vire cedo levando freio e use toda a saída. A traseira pode escapar.
+5|Curva 5|E|rápida|||Comece bem à esquerda e pense nas três mudanças de direção.
+6|Curva 6|D|rápida|||Toque curto no freio só para girar o carro.
+7|Curva 7|E|rápida|||Alívio leve e saída aberta, já preparando a freada.
+8|Curva 8|D|lenta|2ª||Em descida: é fácil travar a dianteira. Raspe a zebra interna.
+9|Curva 9|E|rápida|||Freia-se virando. Mantenha o carro o mais reto possível.
+10|Curva 10|E|lenta|2ª||A freada mais difícil da pista: solte o pedal aos poucos. A roda interna trava.
+11|Curva 11|E|média|4ª||Suba na zebra e acelere depois do ápice, usando toda a largura.
+12|Curva 12|D|pé embaixo|||Perto da zebra, sem tocar.
+13|Curva 13|D|média|3ª||Vire antes do que parece e abra na saída para a reta.
+14|Curva 14|D|média|3ª||Só um toque na zebra interna.
+15|Curva 15|D|pé embaixo|||Use toda a largura até a linha.
+
+# fuji | Fuji | fuji | LMU EVO | 4.563 | 16 | H | news.racecontrol.gg/tracks/le-mans-ultimate-fuji-speedway-track-guide
+> Reta de 1,5 km e um último setor lento e travado. O acerto é um meio-termo entre asa e velocidade.
+1|TGR (curva 1)|D|lenta|2ª|Um carro antes da placa de 150 m|Leve o freio até o ápice. Quem abre demais perde a posição.
+2|Curva 2||rápida|||Quase de pé embaixo. Termine à direita.
+3|Coca-Cola|E|média|3ª-4ª|Um carro antes da placa de 50 m|Vire na placa. A inclinação joga para fora.
+4|100R|D|rápida|4ª||Longa e com dois ápices: alivie onde fecha e mantenha o pé constante.
+6|Hairpin (ADVAN)|E|lenta|2ª|Placa de 50 m, à direita|Crista cega. Ápice tardio na zebra.
+8|300R|D|pé embaixo|||Ápice no meio e deixe abrir.
+10|Dunlop|D|lenta|1ª|No começo do trecho laranja do guard-rail|Freada forte em descida. As pernas seguintes são de precisão.
+11|Dunlop, segunda perna|E|lenta|2ª||Marcha acima cedo para não patinar.
+13|Curva 13||média|2ª|Linha branca fraca no asfalto|Inclinação contrária. Acelere com calma na crista.
+14|Curva 14||média|3ª||Longa, com pé constante junto à zebra.
+15|Curva 15||lenta|2ª|Quando a zebra externa acaba|Ápice bem tardio e cuidado com as ondulações.
+16|Panasonic|D|média|2ª|Pouco depois do acesso de serviço, à direita|A mais importante: abre a reta. Ápice tardio e acelerador antes da zebra interna.
+
+# portimao | Portimão (Algarve) | portim,algarve | LMU | 4.653 | 15 | H | 
+> Montanha-russa cheia de cristas cegas. Memorize referências antes de cada subida, porque o ápice aparece tarde.
+1|Primeira|D|rápida|||Em descida depois da reta. Freie pouco, em linha reta, e leve velocidade.
+3|Lagos|D|lenta|2ª||Prepare pela esquerda. Ápice tardio para a subida.
+4|Curva 4|E|rápida|||Pé embaixo sobre a crista.
+5|Torre VIP|E|lenta|2ª||Freada forte no fim da reta curta, com a dianteira leve. Bom ponto de ultrapassagem.
+7|Curva 7|E|média|||Posicione cedo: a próxima é cega.
+8|Samsung|D|média|3ª||Crista antes do ápice. Vire por referência, não pelo que vê.
+9|Craig Jones|E|rápida|||O carro fica leve no topo. Volante reto ao passar por ele.
+10|Portimão|D|média|3ª||Direita dupla: segure o carro por dentro até o segundo ápice.
+13|Curva 13|E|lenta|2ª||Paciência: a saída leva para a descida final.
+14|Sagres|D|média|3ª||Já pense na curva seguinte.
+15|Galp|D|rápida|4ª||Longa e em descida até a reta. Acelere cedo e deixe o carro abrir até o fim.
+
+# sebring | Sebring | sebring | LMU EVO AMS2 | 6.019 | 17 | H | ~motorsport.com (track guide, Le Mans Virtual Series Sebring 500)
+> Placas de concreto e muita ondulação. Um carro macio e mãos leves rendem mais que ataque.
+1|Curva 1|E|rápida|4ª||Freada leve e ápice tardio, sobre ondulação. O muro fica perto na saída.
+3|Curva 3|E|média|3ª||Esquerda e direita em seguida: priorize a segunda.
+5|Curva 5||média|3ª||Boa saída para o trecho rápido que segue.
+7|Hairpin|D|lenta|1ª-2ª||Freada forte e muitos toques. Entre devagar e saia reto.
+10|Cunningham|D|lenta|2ª||Curva de 90 graus. Use a zebra de saída.
+13|Tower||lenta|2ª||Prepara a sequência rápida: melhor sair bem do que entrar forte.
+14|Bishop||rápida|||Quase de pé embaixo, com o carro já equilibrado para a próxima.
+15|Le Mans|E|média|3ª||Freie reto antes da curva: a 16 vem logo depois e abre a reta.
+16|Curva 16|D|média|3ª||Saída para a reta Ulmann. Sacrifique a 15 por ela.
+17|Sunset Bend|D|rápida|3ª-4ª||Longa, larga e a mais ondulada da pista. Uma entrada, paciência e acelerador só com o carro assentado.
+
+# imola | Imola | imola,enzo e dino | LMU EVO AMS2 | 4.909 | 19 | A | coachdaveacademy.com/tutorials/autodromo-enzo-e-dino-ferrari-track-guide
+> Estreita, com zebras altas e brita por perto. As chicanes decidem a volta.
+2|Tamburello, entrada|E|média|2ª-3ª|Primeira marca depois do posto de fiscal|Vire depois da última redução e corte só a parte baixa da zebra.
+3|Tamburello, meio|D|média|||Ápice tardio para acelerar já na terceira perna.
+4|Tamburello, saída|E|rápida|||Volante suave e menos zebra que antes.
+5|Villeneuve, entrada|E|rápida|3ª|Entre as placas de 100 e 50 m|Rodas de dentro sobre a zebra, com cuidado na troca de peso.
+6|Villeneuve, saída|D|média|2ª-3ª||Entre devagar: há brita esperando por fora.
+7|Tosa|E|lenta|2ª|Logo depois da placa de 50 m|Freio até dentro, perto da zebra, e acelere cedo na subida.
+9|Piratella|E|média|3ª|Logo depois da placa de 50 m|Crista cega: vire antes do que parece.
+11|Acque Minerali, entrada|D|média|3ª|Pouco antes da placa de 50 m|Em descida. Não vire bruscamente com muito freio.
+12|Acque Minerali, meio|D|média|2ª||Fecha. Ápice tardio.
+13|Acque Minerali, saída|E|média|||Longe da salsicha externa. A subida ajuda a tração.
+14|Variante Alta, entrada|D|lenta|2ª|Quando começa a zebra da esquerda|Comece a virar depois da ponte. Só monte na zebra se o carro aguentar.
+15|Variante Alta, saída|E|lenta|2ª||Pé suave: a tração vale toda a descida.
+17|Rivazza 1|E|média|2ª-3ª|Pouco antes da placa de 100 m, em linha reta|Descida que joga para fora. Vire um pouco mais cedo.
+18|Rivazza 2|E|média|2ª||Rodas internas sobre a zebra e acelerador cedo para a reta.
+
+# cota | Circuit of the Americas | americas,cota,austin | LMU EVO | 5.513 | 20 | A | news.racecontrol.gg/tracks/le-mans-ultimate-circuit-of-americas-cota-track-guide
+> Um setor de esses rápidos, duas freadas enormes e um final travado. Vigie os limites de pista.
+1|Big Red|E|lenta|1ª-2ª|Placa de 100 m|A subida encurta a freada. Entre bem pela direita, com ápice tardio e cego.
+2|Curva 2|D|rápida|||De pé embaixo, em descida.
+3|Esses, início|E|rápida|||Pouco volante: aqui se define a sequência.
+4|Esses|D|rápida|4ª||Freio leve, perto da zebra interna.
+5|Esses|E|rápida|3ª||Cada perna é mais lenta que a anterior. Não abra demais.
+6|Esses|D|média|3ª||Dois ápices na zebra interna.
+7|Curva 7|E|média|3ª|Pneus laranja junto ao guard-rail, à direita|Ápice do meio para o fim.
+8|Curva 8|D|média|2ª|Quando a zebra da direita acaba|Em subida.
+9|Curva 9|E|rápida|||Crista: controle a saída.
+10|Curva 10|E|pé embaixo|||Termine posicionado para a freada.
+11|Hairpin|E|lenta|1ª-2ª|Segundo painel, à direita|Ápice tardio: abre a reta mais longa.
+12|Curva 12|E|lenta|2ª|Terceiro painel, à direita|Melhor ponto de ultrapassagem. Trave reto.
+13|Curva 13|D|lenta|2ª|Onde a última linha branca encontra a zebra externa|Inclinação contrária.
+14|Curva 14|D|média|3ª||Um pouco mais rápida que a anterior.
+15|Curva 15|E|lenta|2ª|Um carro antes de a grama virar brita|Fecha muito. Ápice tardio.
+16|Curvas 16 a 18|D|rápida|4ª||Três ápices: alivie para o segundo e capriche no terceiro.
+19|Curva 19|E|rápida|3ª-4ª||Alívio ou freio leve. É fácil passar dos limites.
+20|Curva 20|E|lenta|2ª|Antes da linha branca|Junto à zebra interna e tração para a reta.
+
+# interlagos | Interlagos | interlagos,carlos pace | LMU AMS2 | 4.309 | 15 | A | news.racecontrol.gg/tracks/le-mans-ultimate-interlagos-track-guide
+> Curta, ondulada e anti-horária. O miolo pede paciência, e a Junção decide a subida inteira até a linha.
+1|S do Senna, entrada|E|média|2ª|Dois carros antes do fim do muro verde, à direita|Em descida e quase cega. Ápice na zebra interna.
+2|S do Senna, saída|D|média|2ª||Sacrifique a primeira perna para acelerar aqui.
+3|Curva do Sol|E|rápida|||GT3 vai de pé embaixo, perto da zebra interna.
+4|Descida do Lago|E|média|2ª-3ª|Logo depois do posto de fiscal, à direita|A pista cai quando você acelera: seja progressivo.
+5|Curva 5|E|pé embaixo|||Prepare a subida.
+6|Ferradura|D|média|3ª|Última placa antes da curva, freando e virando|Freada curta e pé constante.
+7|Laranjinha|D|média|3ª||Segundo ápice no meio da salsicha e então pé embaixo.
+8|Pinheirinho, entrada|D|lenta|1ª-2ª|Na placa da DHL|Descida: ápice bem tardio.
+9|Pinheirinho|E|lenta|2ª||Um toque no freio e paciência para o carro girar.
+10|Bico de Pato|D|lenta|1ª|Onde o tapete verde vira grama|A mais lenta. Ápice tardio.
+11|Mergulho|E|rápida|3ª||Entrada suave e pé embaixo em descida.
+12|Junção|E|média|2ª|Um carro depois de a grama acabar, à direita|A mais importante: acelere cedo, porque é subida até a linha.
+13|Café|E|pé embaixo|||No meio da pista.
+14|Subida dos Boxes|E|pé embaixo|||Perto do muro interno, pelo caminho mais curto.
+
+# lusail | Lusail | lusail,losail,qatar | LMU | 5.419 | 16 | H | news.racecontrol.gg/tracks/lusail-international-circuit-qatar-track-guide
+> Plana e fluida, quase só curvas médias e rápidas. Carregar velocidade sem castigar o pneu dianteiro é tudo.
+1|Curva 1|D|média|2ª|Entre as placas de 100 e 50 m|Longa. Evite a área laranja na saída.
+2|Curva 2|E|média|2ª-3ª|Meio carro depois do início da zebra da direita|Ápice do meio para o fim.
+3|Curva 3||pé embaixo|||Use a zebra interna.
+4|Curva 4|D|média|3ª-4ª|Terceira marca, à esquerda|Paciência com o acelerador.
+5|Curva 5|D|média|||Geralmente só um alívio.
+6|Curva 6|E|lenta|1ª-2ª|No painel azul, à direita|A mais lenta. Ápice no meio.
+7|Curva 7|D|média|2ª-3ª|Segundo painel da entrada|Longa: ápice bem tardio.
+9|Curva 9||rápida|3ª-4ª||Toque ou alívio, sobre a zebra interna.
+10|Curva 10|E|lenta|2ª|Na metade do acesso de serviço, à direita|Abre na saída: acelere cedo.
+12|Tripla, primeira|D|rápida|4ª-5ª||Vire onde o azul vira laranja.
+13|Tripla, segunda|D|rápida|||Alívio ou toque.
+14|Tripla, terceira|D|rápida|||A mais lenta das três, com brita na saída.
+15|Curva 15|E|média|3ª|Painel da direita|Ápice tardio para preparar a última.
+16|Curva 16|D|média|2ª|Antes do último painel, à esquerda|Longa. Pé progressivo para a reta de 1 km.
+
+# silverstone | Silverstone | silverstone | LMU AMS2 | 5.891 | 18 | H | coachdaveacademy.com/tutorials/silverstone-track-guide
+> Rápida e larga. Maggotts, Becketts e Chapel são uma curva só: a última perna manda nas primeiras.
+1|Abbey|D|rápida|5ª||Vire entre as placas de 100 e 50 m. Ápice tardio.
+2|Farm|E|pé embaixo|||Fique por dentro para abrir a próxima.
+3|Village|D|média|2ª|Placa de 100 m|Leve freio além dos 50 m e acelere cedo.
+4|The Loop|E|lenta|1ª-2ª|No tapete verde interno|A mais lenta. Vire cedo e pegue a zebra.
+5|Aintree|E|pé embaixo|||Corte a zebra e abra para a reta.
+6|Brooklands|E|média|2ª|Depois da placa de 100 m|Longa. Não se apresse no acelerador.
+7|Luffield|D|média|2ª|Onde o asfalto interno vira grama|Meia-volta: espere e acelere do ápice em diante.
+8|Woodcote|D|pé embaixo|||Corte a zebra interna.
+9|Copse|D|rápida|4ª|Logo depois da placa de 100 m|Ápice cego. Cuidado com a frente saindo no fim.
+10|Maggotts|E|pé embaixo|||Posicione para a próxima.
+11|Maggotts|D|rápida|||Uma marcha a menos ao passar pela zebra.
+12|Becketts|E|rápida|3ª|Quando o tapete verde interno acaba|Fique por dentro: abrir aqui estraga a Chapel.
+13|Becketts|D|rápida|||Já de volta ao acelerador.
+14|Chapel|E|rápida|||Pé embaixo. Vale a reta Hangar inteira.
+15|Stowe|D|média|3ª|Depois da placa de 100 m|Vire enquanto o carro ainda perde velocidade.
+16|Vale|E|lenta|1ª-2ª|Pouco antes da placa de 100 m|Por dentro, preparando a direita.
+17|Club|D|média|2ª||Alivie para a frente virar. As rodas patinam fácil.
+18|Club, saída|D|rápida|||Dose o volante: demais solta a traseira, de menos falta pista.
+
+# paulricard | Paul Ricard | ricard,castellet | LMU EVO | 5.842 | 15 | H | news.racecontrol.gg/tracks/paul-ricard-track-guide-le-mans-ultimate
+> Plana e com áreas de escape pintadas que confundem o olho. Ache referências de freada, não de cor. A contagem de curvas muda com o traçado.
+1|Verrerie|E|média|3ª|Placa de 100 m|Leve o freio até a zebra.
+2|Verrerie, saída|D|média|||Do meio para a esquerda. Zebra que pode raspar o fundo.
+3|Hotel|D|média|3ª|Depois da placa de 100 m|Vire nos 50 m e corte a zebra.
+5|Camp|D|média|3ª|Depois que a zebra da esquerda acaba|Ápice tardio.
+6|Sainte-Baume|D|média|3ª|Depois da placa de 100 m|Dois ápices. O segundo abre a reta Mistral.
+8|Chicane norte|E-D|média|2ª-3ª|Placa de 100 m|Só no traçado com chicane. Saia à esquerda.
+10|Signes|D|rápida|||De pé embaixo ou com um alívio. Raspe a zebra.
+11|Beausset|D|média|3ª|Logo depois da depressão|Dupla e longa: segure o carro por dentro até o segundo ápice.
+13|Bendor||média|3ª|No começo da zebra|Ataque o ápice: a próxima vem em seguida.
+15|Garlaban||média|2ª|Depois da placa de 50 m, em linha reta|Ápice tardio.
+16|Lac|D|média|||Freio leve e endireite cedo.
+17|Pont|D|lenta|2ª|Antes de a zebra de entrada acabar|Tração para a reta: vale décimos.
+
+# barcelona | Barcelona-Catalunya | barcelona,catalunya | LMU AMS2 | 4.657 | 14 | H | coachdaveacademy.com/tutorials/circuit-de-barcelona-catalunya-track-guide
+> Tem de tudo, e a curva 3 gasta o pneu dianteiro esquerdo. Alguns traçados têm uma chicane antes da última curva.
+1|Elf|D|média|2ª-3ª|Pouco antes da placa de 100 m|Zebra interna, já pensando na segunda perna.
+2|Elf, saída|E|média|3ª||Fique por dentro para abrir a curva 3.
+3|Renault|D|rápida|||Muito longa. Volante constante, e abra só quando a saída estiver garantida.
+4|Repsol|D|média|2ª-3ª|Pouco antes da linha branca sob a ponte|Solte o freio na zebra e acelere aos poucos.
+5|Seat|E|lenta|2ª|No muro de pneus branco interno|Em descida: trava fácil a roda interna.
+7|Wurth|E|média|2ª|No começo da zebra externa|Subida. Suavidade para a traseira não soltar.
+8|Curva 8|D|média|||Acelere no ápice.
+9|Campsa|D|rápida|3ª-4ª||Cega e em subida. Vire onde a zebra da esquerda acaba.
+10|La Caixa|E|lenta|1ª-2ª|Placa de 100 m, à direita|Vire cedo e evite a salsicha na saída.
+11|Curva 11|E|média|||Só prepara a próxima.
+12|Banc Sabadell|D|média|2ª|Assim que o carro endireitar|Longa: ápice bem para trás.
+13|Europcar|D|média|2ª||Vire antes do que parece.
+14|New Holland|D|rápida|||Pé embaixo até a reta. Com chicane, ela vem antes: esquerda e direita em 1ª, com salsichas duras.
+
+# daytona | Daytona (misto) | daytona | LMU AMS2 | 5.729 | 12 | A | news.racecontrol.gg/tracks/daytona-international-speedway-road-course-track-guide-for-lmu
+> Miolo travado e o oval de pé embaixo. Pouca asa: o tempo está nas saídas para a inclinação.
+1|Curva 1|E|média|2ª-3ª||Freia-se saindo da inclinação, ainda virado. Leve o freio até dentro.
+2|Curva 2||rápida|||De pé embaixo ou com um alívio pequeno.
+3|International Horseshoe|D|lenta|2ª||Freada tardia e ápice tardio. Atenção a quem sai dos boxes.
+4|Kink|E|rápida|||De pé embaixo no seco, com o carro reto para a freada.
+5|West Horseshoe|D|lenta|1ª-2ª||Paciência antes de acelerar.
+6|Curva 6|E|média|2ª||Lança para o oval: é a saída mais valiosa do miolo.
+8|Bus Stop|E-D|média|2ª-3ª|Depois da placa 2|Encoste nas quatro zebras. A última perna devolve você à inclinação.
+12|Curva 4 do oval|E|pé embaixo|||Mantenha uma linha só e olhe longe por causa do tráfego.
+
+# laguna | Laguna Seca | laguna | LMU EVO AMS2 | 3.602 | 11 | A | news.racecontrol.gg/tracks/weathertech-raceway-laguna-seca-track-guide-for-lmu
+> Curta, com areia fora da linha. Além do Saca-rolha, a volta se faz no hairpin e na última curva.
+1|Curva 1|E|pé embaixo|||Crista cega. Deixe ir para a direita com pouco volante.
+2|Andretti Hairpin|E|lenta|2ª||Freada em descida, em linha reta. Dois ápices: acelere no segundo.
+3|Curva 3|D|média|3ª||Ritmo: suave na entrada.
+4|Curva 4|D|rápida|||Leva até a reta curta. Use toda a saída.
+5|Curva 5|E|média|3ª||A inclinação ajuda. Acelere cedo na subida.
+6|Curva 6|E|rápida|||Vale toda a subida até o Saca-rolha: não alivie além do necessário.
+7|Curva 7|D|rápida|||Só posiciona para a freada.
+8|Saca-rolha|E-D|lenta|1ª-2ª||Freie antes de enxergar o ápice. Mire uma referência ao longe e deixe o carro cair.
+9|Rainey|E|rápida|3ª-4ª||Descida longa: ápice na segunda metade da zebra.
+10|Curva 10|D|média|3ª||A inclinação permite mais do que parece.
+11|Curva 11|E|lenta|2ª||A mais lenta. Saída limpa para a reta.
+
+# roadatlanta | Road Atlanta | road atlanta,atlanta | LMU EVO AMS2 | 4.088 | 12 | H | motorsport.com (a lap with Bryan Sellers)
+> Rápida e em sobe e desce, com muros perto. A 10 e a 12 fazem a volta e a corrida.
+1|Curva 1|D|rápida|4ª||Freio curto e leve em subida. A saída joga para fora: não use tudo.
+2|Curva 2|E|rápida|||Subida cega.
+3|Curva 3|D|média|3ª||Uma marcha a menos. A zebra do ápice é dura.
+4|Esses|E-D|rápida|5ª||Alívio pequeno. Alguns centímetros errados na entrada viram muro.
+5|Curva 5|E|média|3ª||Subida, freio leve e volta agressiva ao acelerador.
+6|Curva 6|D|média|3ª||Bem inclinada: aguenta mais velocidade.
+7|Curva 7|D|lenta|2ª||A mais lenta, antes da reta mais longa. Só a saída importa.
+10|Curva 10a|E|lenta|2ª-3ª||Freada em descida, da velocidade máxima. Sacrifique em favor da 10b.
+11|Curva 10b|D|lenta|2ª||Acelere na subida para a ponte.
+12|Curva 11|E|rápida|||Crista cega sob a ponte. Confie na referência.
+13|Curva 12|D|rápida|5ª||Descida entre muros. Um alívio pequeno pode ser mais rápido que insistir.
+
+# longbeach | Long Beach | long beach,longbeach | LMU AMS2 | 3.167 | 11 | H | 
+> Rua, com muros dos dois lados. Ganhe ritmo aos poucos: a última curva e a reta curva até a linha valem mais que tudo.
+1|Curva 1|E|lenta|2ª||Freada mais forte e principal ponto de ultrapassagem.
+2|Fonte (2 e 3)||lenta|2ª||Contorno apertado: passe redondo e sem pressa.
+4|Curvas 4 e 5||média|3ª||Quarteirões seguidos. Use a rua inteira até o muro.
+6|Curva 6||média|3ª||A saída abre a segunda reta mais longa.
+8|Curva 8|D|lenta|2ª||Freada no fim da Pine Avenue. Fácil passar do ponto.
+9|Curva 9||média|2ª-3ª||Prepare a próxima com o carro já reto.
+10|Curva 10||média|2ª-3ª||Posicione para o hairpin.
+11|Hairpin|D|lenta|1ª||O mais lento. Ápice tardio e acelerador limpo: segue a maior reta.
+
+# watkins | Watkins Glen | watkins | LMU EVO AMS2 | 5.472 | 11 | H | trophi.ai/post/how-to-drive-watkins-glen-in-iracing-full-corner-by-corner-guide
+> Rápida, com guard-rail perto. O traçado longo inclui a Boot; o curto pula das curvas Outer Loop para as duas últimas.
+1|The 90|D|média|2ª-3ª||Freada em descida com inclinação a favor: vire um pouco antes e deixe rolar.
+2|Esses|D-E-D|rápida|||De pé embaixo nos GT3. A pista estreita na subida.
+5|Inner Loop|D-E|média|3ª||Mantenha o embalo e tome cuidado com a zebra interna.
+6|Outer Loop|D|rápida|3ª-4ª||Longa e inclinada: alivie na entrada e acelere cedo.
+7|Chute|E|média|3ª||Em descida: freie até dentro e evite acelerar onde a inclinação muda.
+8|Toe|D|média|2ª-3ª||A subida ajuda a frear mais tarde. Ápice tardio.
+9|Heel|D|lenta|2ª||Freada em descida. Saída sobre a zebra direita.
+10|Curva 9|E|média|3ª||Subida e entrada cega: ápice tardio.
+11|Curva 10|E|rápida|3ª-4ª||Freio curto. Não conte com a área de escape.
+12|Curva 11|D|média|3ª||Pouco freio e saída aberta até perto do muro.
+
+# indianapolis | Indianápolis (misto) | indianapolis,indian | LMU AMS2 | 3.925 | 14 | H | 
+> Miolo plano e travado dentro do oval, com freadas fortes no fim das retas. A numeração muda conforme o traçado.
+1|Curva 1|D|média|2ª-3ª||Freada forte da reta principal. Ápice tardio.
+2|Curvas 2 a 4||média|3ª||Trocas de direção: deixe a última perna livre.
+5|Curvas 5 e 6||média|2ª-3ª||A saída abre a reta Hulman.
+7|Fim da Hulman|E|lenta|2ª||Freada longa: ponto de ultrapassagem.
+8|Esses (8 a 10)||média|3ª||Ritmo e pouca zebra.
+11|Curva 11||média|||Só prepara a próxima.
+12|Curva 12|D|média|2ª-3ª||Segure o carro por dentro.
+14|Curva 14|D|média|3ª||Volta ao oval. A saída vale a reta toda.

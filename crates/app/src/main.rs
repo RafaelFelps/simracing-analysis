@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod car3d;
 mod charts;
 mod hotkey;
 mod overlay;

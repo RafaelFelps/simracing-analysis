@@ -4,6 +4,7 @@
 pub mod analysis;
 pub mod coaching;
 pub mod demo;
+pub mod guides;
 pub mod lapfile;
 pub mod live;
 pub mod model;
