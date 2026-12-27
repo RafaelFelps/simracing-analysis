@@ -59,7 +59,8 @@ impl Flow {
                 tip: k.tip.clone(),
                 causes: k.causes.clone(),
                 baseline: k.loss,
-                target: (k.loss * 0.5).max(0.03),
+                // Teto de 0,3 s: metade da perda de uma rodada não seria meta nenhuma.
+                target: (k.loss * 0.5).clamp(0.03, 0.3),
                 attempts: Vec::new(),
                 done: false,
             })

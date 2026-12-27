@@ -203,7 +203,10 @@ fn spin_is_reported_as_a_mistake() {
         s.t += lost;
     }
     lap.meta.time += lost;
-    let worst = &compare(&lap, r).killers[0];
+    let c = compare(&lap, r);
+    let flow = Flow::new(&lap, r).unwrap();
+    assert!(flow.steps[0].target <= 0.3);
+    let worst = &c.killers[0];
     assert_eq!(worst.corner, 2);
     assert_eq!(worst.causes.len(), 1);
     assert!(worst.causes[0].starts_with("Rodou"), "{:?}", worst.causes);
