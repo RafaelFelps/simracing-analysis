@@ -10,14 +10,27 @@ pub struct Span {
     pub from: f32,
     pub to: f32,
     pub cursor: Option<f32>,
+    /// Limites da navegação: a volta inteira ou uma curva.
+    lo: f32,
+    hi: f32,
 }
 
 impl Span {
     pub fn full(len: f32) -> Self {
+        Span::range(0.0, len)
+    }
+
+    pub fn limits(&self) -> (f32, f32) {
+        (self.lo, self.hi)
+    }
+
+    pub fn range(lo: f32, hi: f32) -> Self {
         Span {
-            from: 0.0,
-            to: len,
+            from: lo,
+            to: hi,
             cursor: None,
+            lo,
+            hi,
         }
     }
 }
@@ -37,12 +50,12 @@ pub struct Chart<'a> {
     pub range: Option<(f32, f32)>,
     /// Preenche a diferença em relação a zero: vermelho acima, verde abaixo.
     pub signed: bool,
+    /// Trecho destacado: onde a curva mais perde tempo.
+    pub focus: Option<(f32, f32)>,
     pub series: &'a [Series<'a>],
 }
 
 const LEFT: f32 = 46.0;
-/// Ganho no mapa: distinguível do vermelho também para daltônicos.
-pub const GAIN: Color32 = Color32::from_rgb(0x00, 0xa8, 0x88);
 
 pub fn legend(ui: &mut Ui, items: &[(&str, Color32)]) {
     ui.horizontal(|ui| {
@@ -57,12 +70,12 @@ pub fn legend(ui: &mut Ui, items: &[(&str, Color32)]) {
 }
 
 impl Chart<'_> {
-    pub fn show(&self, ui: &mut Ui, ds: f32, len: f32, corners: &[Corner], win: &mut Span) {
+    pub fn show(&self, ui: &mut Ui, ds: f32, corners: &[Corner], win: &mut Span) {
         let (outer, resp) =
-            ui.allocate_exact_size(vec2(ui.available_width(), self.height + 20.0), Sense::click_and_drag());
-        let plot = Rect::from_min_max(outer.min + vec2(LEFT, 20.0), outer.max);
+            ui.allocate_exact_size(vec2(ui.available_width(), self.height + 36.0), Sense::click_and_drag());
+        let plot = Rect::from_min_max(outer.min + vec2(LEFT, 20.0), outer.max - vec2(0.0, 16.0));
         let p = ui.painter().with_clip_rect(outer);
-        navigate(ui, &resp, plot, len, win);
+        navigate(ui, &resp, plot, win);
 
         let n = self.series.iter().map(|s| s.data.len()).min().unwrap_or(0);
         if n < 2 {
@@ -98,7 +111,18 @@ impl Chart<'_> {
                 INK2,
             );
         }
+        for m in ticks(0.0, win.to - win.lo, 8.0) {
+            let cx = x(win.lo + m);
+            if cx >= plot.left() - 0.5 {
+                let at = pos2(cx.min(plot.right() - 14.0), plot.bottom() + 9.0);
+                p.text(at, Align2::CENTER_CENTER, format!("{m:.0} m"), font.clone(), INK2);
+            }
+        }
         let area = p.with_clip_rect(plot);
+        if let Some((a, b)) = self.focus {
+            let zone = Rect::from_x_y_ranges(x(a)..=x(b), plot.y_range());
+            area.rect_filled(zone, 0, BAD.gamma_multiply(0.16));
+        }
         for c in corners {
             let cx = x(c.apex as f32 * ds);
             area.line_segment([pos2(cx, plot.top()), pos2(cx, plot.bottom())], Stroke::new(1.0, GRID));
@@ -177,8 +201,10 @@ impl Chart<'_> {
     }
 }
 
-/// Ctrl + roda = zoom, arrastar = mover, duplo clique = volta inteira.
-fn navigate(ui: &Ui, resp: &Response, plot: Rect, len: f32, win: &mut Span) {
+/// Ctrl + roda = zoom, arrastar = mover, duplo clique = trecho inteiro.
+fn navigate(ui: &Ui, resp: &Response, plot: Rect, win: &mut Span) {
+    let (lo, hi) = (win.lo, win.hi);
+    let len = hi - lo;
     let span = win.to - win.from;
     let at = |px: f32| win.from + ((px - plot.left()) / plot.width()).clamp(0.0, 1.0) * span;
     if let Some(p) = resp.hover_pos() {
@@ -195,17 +221,17 @@ fn navigate(ui: &Ui, resp: &Response, plot: Rect, len: f32, win: &mut Span) {
             let k = (-scroll * 0.004).exp();
             let s = (span * k).clamp(100.0_f32.min(len), len);
             let f = (d - win.from) / span;
-            win.from = (d - f * s).clamp(0.0, len - s);
+            win.from = (d - f * s).clamp(lo, hi - s);
             win.to = win.from + s;
         }
     }
     if resp.dragged() {
         let s = win.to - win.from;
-        win.from = (win.from - resp.drag_delta().x / plot.width() * s).clamp(0.0, len - s);
+        win.from = (win.from - resp.drag_delta().x / plot.width() * s).clamp(lo, hi - s);
         win.to = win.from + s;
     }
     if resp.double_clicked() {
-        (win.from, win.to) = (0.0, len);
+        (win.from, win.to) = (lo, hi);
     }
 }
 
@@ -225,16 +251,8 @@ fn ticks(lo: f32, hi: f32, count: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Mapa da pista. Com `delta`, a cor mostra onde o tempo é perdido ou ganho.
-pub fn track_map(
-    ui: &mut Ui,
-    size: Vec2,
-    g: &Grid,
-    delta: Option<&[f32]>,
-    corners: &[Corner],
-    win: &mut Span,
-    marks: &[(f32, Color32)],
-) {
+/// Mapa da pista com o nome das curvas.
+pub fn track_map(ui: &mut Ui, size: Vec2, g: &Grid, corners: &[Corner], win: &mut Span, marks: &[(f32, Color32)]) {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     if !g.has_pos() {
         ui.painter().text(
@@ -265,20 +283,8 @@ pub fn track_map(
     let mut path: Vec<Pos2> = g.pos.iter().step_by(step).map(|q| to(*q)).collect();
     path.push(to(g.pos[0]));
     p.add(Shape::line(path, Stroke::new(9.0, RAISED)));
-    let w = (40.0 / g.ds) as usize;
     for i in (0..g.n() - step).step_by(step) {
-        let c = match delta {
-            None => INK2,
-            Some(d) => {
-                // Perda por metro numa janela de 80 m; satura em 1 s a cada 500 m.
-                let (l, r) = (i.saturating_sub(w), (i + w).min(d.len() - 1));
-                let s = ((d[r] - d[l]) / ((r - l) as f32 * g.ds) * 500.0).clamp(-1.0, 1.0);
-                let mid = Rgba::from(Color32::from_rgb(0x60, 0x60, 0x60));
-                let end = Rgba::from(if s > 0.0 { BAD } else { GAIN });
-                Color32::from(mid * (1.0 - s.abs()) + end * s.abs())
-            }
-        };
-        p.line_segment([to(g.pos[i]), to(g.pos[i + step])], Stroke::new(4.0, c));
+        p.line_segment([to(g.pos[i]), to(g.pos[i + step])], Stroke::new(4.0, INK2));
     }
     let (s0, s1) = (to(g.pos[0]), to(g.pos[(6.0 / g.ds) as usize + 1]));
     let nrm = (s1 - s0).normalized().rot90() * 9.0;
@@ -312,6 +318,165 @@ pub fn track_map(
         if let Some(i) = near.filter(|i| to(g.pos[*i]).distance(m) < 30.0) {
             win.cursor = Some(g.dist(i));
         }
+    }
+}
+
+/// Circuito com as curvas numeradas e o tempo de cada uma. Devolve a curva clicada.
+pub fn circuit_map(
+    ui: &mut Ui,
+    size: Vec2,
+    g: &Grid,
+    corners: &[Corner],
+    losses: Option<&[f32]>,
+    selected: Option<usize>,
+) -> Option<usize> {
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let p = ui.painter().with_clip_rect(rect);
+    if !g.has_pos() {
+        p.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "Este jogo não informou a posição do carro",
+            FontId::proportional(13.0),
+            INK2,
+        );
+        return None;
+    }
+    let mut bb = Rect::NOTHING;
+    g.pos.iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
+    let big = losses.is_some();
+    let inner = rect.shrink2(if big { vec2(84.0, 44.0) } else { vec2(26.0, 24.0) });
+    let k = (inner.width() / bb.width().max(1.0)).min(inner.height() / bb.height().max(1.0));
+    let to = |q: [f32; 3]| inner.center() + (pos2(q[0], q[2]) - bb.center()) * k;
+    let step = (g.n() / 700).max(1);
+    let mut path: Vec<Pos2> = g.pos.iter().step_by(step).map(|q| to(*q)).collect();
+    path.push(to(g.pos[0]));
+    let width = if big { 14.0 } else { 8.0 };
+    p.add(Shape::line(path.clone(), Stroke::new(width, MINE)));
+    p.add(Shape::line(path.clone(), Stroke::new(width - 5.0, AXIS)));
+
+    let normal = |i: usize| {
+        let d = to(g.pos[(i + 5).min(g.n() - 1)]) - to(g.pos[i.saturating_sub(5)]);
+        if d.length() > 0.01 {
+            d.normalized().rot90()
+        } else {
+            vec2(0.0, 1.0)
+        }
+    };
+    for c in corners {
+        let (q, n) = (to(g.pos[c.seg.0]), normal(c.seg.0) * width * 0.5);
+        p.line_segment([q - n, q + n], Stroke::new(3.0, INK));
+    }
+
+    let radius = if big { 11.0 } else { 8.0 };
+    let font = FontId::proportional(14.0);
+    let mut taken: Vec<Rect> = Vec::new();
+    let mut clicked = None;
+    for (i, c) in corners.iter().enumerate() {
+        let q = to(g.pos[c.apex]);
+        let out = normal(c.apex) * if c.right { 1.0 } else { -1.0 };
+        // O tempo fica ao lado do círculo, à esquerda ou à direita.
+        let label = |at: Pos2, left: bool| {
+            let r = Rect::from_center_size(at, Vec2::splat(radius * 2.0));
+            match (big, left) {
+                (false, _) => r,
+                (_, true) => Rect::from_min_max(r.min - vec2(52.0, 0.0), r.max),
+                _ => Rect::from_min_max(r.min, r.max + vec2(52.0, 0.0)),
+            }
+        };
+        // Escolhe a posição que menos cobre a pista e os outros rótulos.
+        let clash = |(at, left): (Pos2, bool)| {
+            let r = label(at, left);
+            let road = path.iter().filter(|q| r.expand(3.0).contains(**q)).count();
+            let others = taken.iter().filter(|t| t.intersects(r)).count();
+            road * 4 + others * 60 + if rect.contains_rect(r) { 0 } else { 200 }
+        };
+        let gap = radius + width;
+        let mut options = Vec::new();
+        for m in [1.0f32, 1.5, -1.0, 2.1, -1.5, -2.1, 2.8] {
+            for turn in [0.0f32, 0.7, -0.7] {
+                let at = q + emath::Rot2::from_angle(turn) * out * gap * m;
+                options.extend([(at, out.x * m < -0.3), (at, out.x * m >= -0.3)]);
+            }
+        }
+        let (at, left) = options.into_iter().min_by_key(|o| clash(*o)).unwrap();
+        let area = label(at, left);
+        taken.push(area);
+        let hover = resp.hover_pos().is_some_and(|m| area.expand(3.0).contains(m));
+        let loss = losses.map(|l| l[i]);
+        let (fill, ink) = match loss {
+            Some(l) if l.abs() < 0.0005 => (AXIS, INK),
+            Some(l) if l > 0.0 => (BAD, INK),
+            Some(_) => (GOOD, INK),
+            None if selected == Some(i) => (GOOD, INK),
+            None => (INK, PAGE),
+        };
+        if hover {
+            p.circle_filled(at, radius + 4.0, fill.gamma_multiply(0.4));
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            if resp.clicked() {
+                clicked = Some(i);
+            }
+        }
+        p.circle(at, radius, fill, Stroke::new(1.5, PAGE));
+        p.text(
+            at,
+            Align2::CENTER_CENTER,
+            i + 1,
+            FontId::proportional(if big { 12.0 } else { 10.0 }),
+            ink,
+        );
+        if let Some(l) = loss {
+            let (align, x) = if left {
+                (Align2::RIGHT_CENTER, -radius - 5.0)
+            } else {
+                (Align2::LEFT_CENTER, radius + 5.0)
+            };
+            p.text(at + vec2(x, 0.0), align, format!("{l:+.3}"), font.clone(), gap_color(l));
+        }
+    }
+    if let Some(c) = selected.and_then(|i| corners.get(i)) {
+        let mut b = Rect::NOTHING;
+        g.pos[c.seg.0..=c.seg.1].iter().for_each(|q| b.extend_with(to(*q)));
+        p.rect_stroke(b.expand(9.0), 2, Stroke::new(2.0, GOOD_TEXT), StrokeKind::Outside);
+    }
+    clicked
+}
+
+/// As duas linhas em um trecho, vistas de cima, com cada carro na sua posição.
+pub fn line_map(ui: &mut Ui, size: Vec2, mine: (&Grid, f32), reference: (&Grid, f32), span: (f32, f32)) {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let p = ui.painter().with_clip_rect(rect);
+    if !mine.0.has_pos() || !reference.0.has_pos() {
+        p.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "Sem a posição do carro nesta volta",
+            FontId::proportional(13.0),
+            INK2,
+        );
+        return;
+    }
+    let cut = |g: &Grid| (g.idx(span.0), g.idx(span.1));
+    let mut bb = Rect::NOTHING;
+    for g in [mine.0, reference.0] {
+        let (a, b) = cut(g);
+        g.pos[a..=b].iter().for_each(|q| bb.extend_with(pos2(q[0], q[2])));
+    }
+    let inner = rect.shrink(22.0);
+    let k = (inner.width() / bb.width().max(1.0)).min(inner.height() / bb.height().max(1.0));
+    let to = |q: [f32; 3]| inner.center() + (pos2(q[0], q[2]) - bb.center()) * k;
+    let trace = |g: &Grid, extra: f32| -> Vec<Pos2> {
+        let (a, b) = (g.idx(span.0 - extra), g.idx(span.1 + extra));
+        g.pos[a..=b].iter().map(|q| to(*q)).collect()
+    };
+    // Largura aproximada: os jogos não publicam as bordas da pista.
+    let road = (12.0 * k).max(8.0);
+    p.add(Shape::line(trace(reference.0, 80.0), Stroke::new(road + 3.0, AXIS)));
+    p.add(Shape::line(trace(reference.0, 80.0), Stroke::new(road, RAISED)));
+    for ((g, d), color) in [(reference, REF), (mine, MINE)] {
+        p.add(Shape::line(trace(g, 0.0), Stroke::new(2.5, color)));
+        p.circle(to(g.pos[g.idx(d)]), 6.0, color, Stroke::new(2.0, PAGE));
     }
 }
 

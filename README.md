@@ -2,7 +2,9 @@
 
 App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde você perde tempo e gerencia seus setups. Tudo fica no seu computador: não há conta nem servidor.
 
-![Análise](docs/img/3-analise.png)
+![Uma sessão](docs/img/3-sessao.png)
+
+![Uma curva da sessão](docs/img/4-curva.png)
 
 ## Jogos
 
@@ -20,11 +22,11 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 ## O que faz
 
 - **Voltas ilimitadas**: gravação automática de toda volta completa, com pedais, volante, marcha, posição e pneus.
-- **Sessões**: melhor volta, volta teórica, regularidade e dicas.
-- **Análise e Timekillers**: compara duas voltas, ordena as curvas pelo tempo perdido e aponta a causa.
+- **Sessões**: toda análise parte de uma sessão. A lista filtra por jogo, circuito, classe, carro, tipo e período; cada sessão mostra as voltas, a volta teórica, a regularidade e o mapa com o tempo ganho ou perdido em cada curva.
+- **Curva a curva**: traçado, gráficos, tempo da curva em cada volta da sessão e o Timekiller, que aponta a causa da perda. Sua volta e a referência podem ser trocadas em qualquer tela.
 - **Coaching**: transforma as 3 piores curvas em etapas com meta; as voltas seguintes contam sozinhas.
 - **Guia de pista**: freada, marcha, velocidade e retomada de cada curva, a partir da sua referência.
-- **Onboard**: a volta em primeira pessoa, reconstruída da telemetria, com o adversário como fantasma.
+- **Reprodução em 3D**: os dois carros em perseguição, vista de cima ou onboard, por distância ou por tempo, com as linhas coloridas pelos pedais se quiser. É reconstruída da telemetria.
 - **Overlay**: diferença ao vivo, próxima curva, pedais em barra e em linha, volante, mini mapa, pneus (temperatura e pressão), combustível (voltas restantes e consumo) e tempos de volta. Cada widget é arrastado, redimensionado e fixado onde você quiser (botão **Configurar overlay**, ou a engrenagem que aparece ao passar o mouse sobre um widget). **Ctrl+Alt+O** mostra e oculta; o atalho pode ser trocado.
 - **Comparar com outros pilotos**: no LMU e no AMS2, guarda a volta do rival mais rápido da sua classe em cada sessão. Voltas também podem ser trocadas em arquivos `.srlap`.
 - **Setup Manager**: importa arquivos, pastas e zips, reconhece jogo, carro e pista, e instala na pasta certa com backup.
@@ -36,7 +38,7 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 - **Setups e voltas de profissionais não vêm no app.** Os catálogos da Hymo e do Track Titan são conteúdo pago deles. O app instala os arquivos que você baixar.
 - O overlay não aparece sobre jogos em tela cheia exclusiva: use janela sem bordas.
 - O AMS2 não publica os pedais dos rivais; a comparação com eles é só de velocidade e traçado.
-- A largura da pista no Onboard é aproximada.
+- A largura da pista no 3D é aproximada.
 - "Terços" são partes iguais da pista, não os setores oficiais.
 - Os setups do AMS2 não se identificam: importe-os pelo botão próprio.
 

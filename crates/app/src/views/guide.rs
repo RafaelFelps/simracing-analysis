@@ -72,7 +72,6 @@ pub fn show(app: &mut App, ui: &mut Ui, live: &Live) {
                 ui,
                 vec2(w - 28.0, h),
                 &g.grid,
-                None,
                 &g.corners,
                 &mut app.guide_window,
                 &me.into_iter().collect::<Vec<_>>(),

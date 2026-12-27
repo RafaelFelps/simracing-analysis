@@ -9,8 +9,11 @@ pub const GRID: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
 pub const AXIS: Color32 = Color32::from_rgb(0x47, 0x47, 0x47);
 
 /// A volta do piloto e a referência têm sempre estas cores, em todo o app.
-pub const MINE: Color32 = Color32::from_rgb(0x33, 0x8c, 0xed);
-pub const REF: Color32 = Color32::from_rgb(0xe7, 0x66, 0x24);
+pub const MINE: Color32 = Color32::from_rgb(0xf0, 0x8c, 0x1a);
+pub const REF: Color32 = Color32::from_rgb(0x33, 0x8c, 0xed);
+
+/// Destaques e botões de ação.
+pub const ACCENT: Color32 = REF;
 
 pub const GOOD: Color32 = Color32::from_rgb(0x0a, 0xac, 0x23);
 pub const GOOD_TEXT: Color32 = Color32::from_rgb(0x53, 0xc5, 0x56);
@@ -30,7 +33,7 @@ pub fn apply(ctx: &Context) {
         v.override_text_color = Some(INK);
         v.selection.bg_fill = Color32::from_rgb(0x17, 0x57, 0xac);
         v.selection.stroke = Stroke::new(1.0, INK);
-        v.hyperlink_color = MINE;
+        v.hyperlink_color = ACCENT;
         for w in [
             &mut v.widgets.inactive,
             &mut v.widgets.hovered,
@@ -90,16 +93,17 @@ pub fn tile(ui: &mut Ui, label: &str, value: &str, note: &str) {
     });
 }
 
+pub fn gap_color(d: f32) -> Color32 {
+    match d {
+        d if d.abs() < 0.0005 => INK2,
+        d if d < 0.0 => GOOD_TEXT,
+        _ => BAD_TEXT,
+    }
+}
+
 /// Diferença de tempo com sinal. Verde = mais rápido.
 pub fn gap(d: f32) -> RichText {
-    let c = if d.abs() < 0.0005 {
-        INK2
-    } else if d < 0.0 {
-        GOOD_TEXT
-    } else {
-        BAD_TEXT
-    };
-    RichText::new(format!("{d:+.3}")).color(c)
+    RichText::new(format!("{d:+.3}")).color(gap_color(d))
 }
 
 pub fn empty(ui: &mut Ui, title: &str, hint: &str) {

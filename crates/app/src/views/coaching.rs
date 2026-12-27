@@ -12,7 +12,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return empty(
             ui,
             "Nenhum treino criado",
-            "Abra uma comparação em Análise e clique em \"Criar treino\".",
+            "Abra uma sessão e clique em \"Criar treino\".",
         );
     }
     ScrollArea::vertical().show(ui, |ui| {

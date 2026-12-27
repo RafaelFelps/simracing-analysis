@@ -467,7 +467,7 @@ impl Overlay {
         p.rect(
             g,
             6,
-            if on { MINE } else { RAISED },
+            if on { ACCENT } else { RAISED },
             Stroke::new(1.0, INK2),
             StrokeKind::Inside,
         );
@@ -581,7 +581,7 @@ impl eframe::App for Overlay {
             let r = w.rect().translate(-origin);
             self.draw(ui.painter(), w, r, sim, &f, sample.as_ref().unwrap_or(&self.history));
             let held = self.grab.is_some_and(|g| g.0 == i);
-            let line = Stroke::new(if held { 3.0 } else { 1.5 }, MINE);
+            let line = Stroke::new(if held { 3.0 } else { 1.5 }, ACCENT);
             ui.painter().rect_stroke(r, 10, line, StrokeKind::Outside);
         }
         // A janela leva alguns quadros para crescer; antes disso o painel nasceria espremido.
@@ -789,7 +789,7 @@ impl Overlay {
                 let mut path: Vec<Pos2> = g.pos.iter().step_by(8).map(|q| to(*q)).collect();
                 path.push(to(g.pos[0]));
                 p.add(Shape::line(path, Stroke::new(3.0 * k, INK2)));
-                p.circle(to(g.pos[g.idx(f.lap_dist)]), 5.0 * k, MINE, Stroke::new(1.5, INK));
+                p.circle(to(g.pos[g.idx(f.lap_dist)]), 5.0 * k, ACCENT, Stroke::new(1.5, INK));
             }
             Kind::PedalGraph => {
                 let mut x = b.left() + 12.0 * k;
@@ -850,7 +850,7 @@ impl Overlay {
                 let arc = (0..=n)
                     .map(|i| at(sweep * i as f32 / n as f32, radius + 9.0 * k))
                     .collect();
-                p.add(Shape::line(arc, Stroke::new(3.0 * k, MINE)));
+                p.add(Shape::line(arc, Stroke::new(3.0 * k, ACCENT)));
                 let side = match deg {
                     d if d > 2.0 => format!("{d:.0}° direita"),
                     d if d < -2.0 => format!("{:.0}° esquerda", -d),
@@ -940,7 +940,7 @@ impl Overlay {
 /// Azul = frio, verde = na faixa boa, vermelho = quente demais.
 fn tyre_color(temp: f32, [lo, hi]: [f32; 2]) -> Color32 {
     match temp {
-        t if t < lo => MINE,
+        t if t < lo => ACCENT,
         t if t > hi => BAD,
         _ => GOOD,
     }
@@ -1097,7 +1097,7 @@ mod tests {
         let ideal = [75.0, 100.0];
         assert_eq!(
             [32.0, 75.0, 100.0, 101.0].map(|t| tyre_color(t, ideal)),
-            [MINE, GOOD, GOOD, BAD]
+            [ACCENT, GOOD, GOOD, BAD]
         );
     }
 

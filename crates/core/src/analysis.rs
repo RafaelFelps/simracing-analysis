@@ -96,6 +96,13 @@ impl Grid {
         (i as f32 - 1.0 + ((t - a) / (b - a).max(1e-4)).clamp(0.0, 1.0)) * self.ds
     }
 
+    /// Instante em que a volta passou por `dist`.
+    pub fn time_at(&self, dist: f32) -> f32 {
+        let x = (dist / self.ds).clamp(0.0, (self.n() - 1) as f32);
+        let i = (x as usize).min(self.n() - 2);
+        self.t[i] + (self.t[i + 1] - self.t[i]) * (x - i as f32)
+    }
+
     /// Falso para rivais cujo jogo não publica os pedais.
     pub fn has_pedals(&self) -> bool {
         self.throttle.iter().any(|x| *x > 0.05)
@@ -160,6 +167,16 @@ pub struct Corner {
     /// O trecho vai da freada até a freada seguinte; os trechos cobrem a volta inteira.
     pub seg: (usize, usize),
     pub angle_deg: f32,
+}
+
+impl Corner {
+    /// Onde terminam a entrada, o meio e a saída, em índices da volta.
+    pub fn phases(&self) -> [(usize, usize); 3] {
+        let (a, b) = self.seg;
+        let mid = (self.start + self.apex) / 2;
+        let out = self.end.min(b);
+        [(a, mid), (mid, out), (out, b)]
+    }
 }
 
 pub fn detect_corners(g: &Grid) -> Vec<Corner> {
@@ -361,9 +378,7 @@ pub fn compare(mine: &Lap, reference: &Lap) -> Comparison {
 
 fn diagnose(corner: usize, c: &Corner, m: &Grid, r: &Grid, delta: &[f32]) -> TimeKiller {
     let (a, b) = c.seg;
-    let mid = (c.start + c.apex) / 2;
-    let out = c.end.min(b);
-    let phases = [delta[mid] - delta[a], delta[out] - delta[mid], delta[b] - delta[out]];
+    let phases = c.phases().map(|(from, to)| delta[to] - delta[from]);
     let loss = delta[b] - delta[a];
     let (me, re) = (corner_stats(m, c), corner_stats(r, c));
     // (peso, causa, dica): o peso põe em primeiro o desvio mais relevante.
@@ -515,8 +530,9 @@ pub fn summarize(laps: &[Lap]) -> Option<Summary> {
         let worst = per.iter().max_by(|a, b| a.2.total_cmp(&b.2));
         if let Some(w) = worst.filter(|w| w.2 > 0.05) {
             tips.push(format!(
-                "Sua curva menos regular é a {} (varia ±{:.2} s). Fixe uma referência visual de freada para ela.",
-                w.0.name, w.2
+                "Sua curva menos regular é a curva {} (varia ±{:.2} s). Fixe uma referência visual de freada para ela.",
+                w.0.name.trim_start_matches('C'),
+                w.2
             ));
         }
         if best - theoretical > 0.15 {

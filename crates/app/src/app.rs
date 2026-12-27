@@ -1,11 +1,11 @@
 use crate::hotkey::{self, Hotkey};
 use crate::overlay::OverlayCfg;
 use crate::theme::*;
-use crate::views::{self, pov::Pov, setups::SetupsView};
+use crate::views::{self, pov::Pov, sessions::ListView, setups::SetupsView};
 use anyhow::Result;
 use eframe::egui::{self, *};
 use serde::{Deserialize, Serialize};
-use sra_core::analysis::{Comparison, Summary, compare, summarize};
+use sra_core::analysis::{Comparison, Grid as LapGrid, Summary, compare, summarize};
 use sra_core::coaching::Flow;
 use sra_core::live::LiveRef;
 use sra_core::model::*;
@@ -22,21 +22,33 @@ use std::time::{Duration, Instant, SystemTime};
 pub enum View {
     Live,
     Sessions,
-    Analysis,
     Coaching,
     Guide,
-    Pov,
     Setups,
     Config,
 }
 
-const MENU: [(View, &str); 8] = [
+/// Onde você está dentro de Sessões. Toda análise parte de uma sessão escolhida.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    List,
+    Session,
+    /// Uma curva, ou a volta inteira.
+    Corner(Option<usize>),
+}
+
+/// Janela aberta para trocar uma das voltas; a referência tem abas.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Mine,
+    Reference(usize),
+}
+
+const MENU: [(View, &str); 6] = [
     (View::Live, "Ao vivo"),
     (View::Sessions, "Sessões"),
-    (View::Analysis, "Análise"),
     (View::Coaching, "Coaching"),
     (View::Guide, "Guia de pista"),
-    (View::Pov, "Onboard"),
     (View::Setups, "Setups"),
     (View::Config, "Configurações"),
 ];
@@ -49,13 +61,18 @@ pub struct Settings {
     pub auto_install: bool,
 }
 
-/// Par de voltas carregado, compartilhado por Análise, Coaching e Onboard.
+/// Par de voltas carregado, compartilhado pelas páginas da sessão e da curva.
 pub struct Pair {
     pub mine: LapMeta,
     pub reference: LapMeta,
     pub cmp: Comparison,
     pub window: crate::charts::Span,
 }
+
+/// Tempo em cada curva, por volta.
+pub type CornerTimes = Vec<(i64, Vec<f32>)>;
+/// Sessão, quantidade de voltas e referência para as quais os tempos valem.
+type TimesKey = (i64, usize, i64);
 
 /// Exclusões que pedem confirmação.
 pub enum Confirm {
@@ -72,7 +89,13 @@ pub struct App {
     rx: mpsc::Receiver<Event>,
     pub view: View,
     pub metas: Vec<LapMeta>,
-    pub sim_filter: Option<Sim>,
+    pub page: Page,
+    pub list: ListView,
+    pub pick: Option<Pick>,
+    /// Aba da página da curva: 0 = desempenho da sessão, 1 = dicas.
+    pub corner_tab: usize,
+    pub show_3d: bool,
+    corner_times: Option<(TimesKey, CornerTimes)>,
     pub session: Option<i64>,
     pub summary: Option<(i64, usize, Option<Summary>)>,
     pub mine_id: Option<i64>,
@@ -124,7 +147,12 @@ impl App {
             shared,
             rx,
             view: View::Live,
-            sim_filter: None,
+            page: Page::List,
+            list: ListView::default(),
+            pick: None,
+            corner_tab: 1,
+            show_3d: true,
+            corner_times: None,
             session: None,
             summary: None,
             mine_id: None,
@@ -159,15 +187,14 @@ impl App {
                 .metas
                 .iter()
                 .filter(|m| m.sim != Sim::Demo && m.kind == LapKind::Own);
-            match own
-                .max_by_key(|m| (m.recorded_at, m.lap_number))
-                .map(|m| (m.id, m.session_id))
-            {
-                Some((id, session)) => {
-                    app.analyze(id);
-                    app.session = Some(session);
+            match own.map(|m| m.session_id).max() {
+                Some(session) => app.open_session(session),
+                None => {
+                    app.load_demo();
+                    if let Some(s) = app.session {
+                        app.open_session(s);
+                    }
                 }
-                None => app.load_demo(),
             }
             app.start_flow();
         }
@@ -256,8 +283,57 @@ impl App {
         if self.mine_id.is_none() || self.ref_id.is_none() {
             self.pair = None;
         }
+        // A volta aberta foi excluída: mostra outra da mesma sessão, ou volta para a lista.
+        if self.mine_id.is_none()
+            && self.page != Page::List
+            && let Some(s) = self.session
+        {
+            self.open_session(s);
+        }
         self.summary = None;
         self.guide = None;
+    }
+
+    /// Voltas do piloto na sessão, em ordem.
+    pub fn session_laps(&self, session: i64) -> Vec<LapMeta> {
+        let own = |m: &&LapMeta| m.session_id == session && m.kind == LapKind::Own;
+        self.metas.iter().filter(own).cloned().collect()
+    }
+
+    /// Abre a sessão na melhor volta limpa dela.
+    pub fn open_session(&mut self, session: i64) {
+        let laps = self.session_laps(session);
+        let best = laps.iter().min_by(|a, b| {
+            let key = |m: &LapMeta| (!m.clean(), m.pit);
+            key(a).cmp(&key(b)).then(a.time.total_cmp(&b.time))
+        });
+        let Some(id) = best.map(|m| m.id) else {
+            (self.page, self.session) = (Page::List, None);
+            return;
+        };
+        self.ref_id = None;
+        self.page = Page::Session;
+        self.analyze(id);
+    }
+
+    /// Tempo de cada volta da sessão em cada curva da comparação aberta.
+    pub fn corner_times(&mut self) -> CornerTimes {
+        let (Some(session), Some(p)) = (self.session, &self.pair) else {
+            return Vec::new();
+        };
+        let laps = self.session_laps(session);
+        let key = (session, laps.len(), p.reference.id);
+        if self.corner_times.as_ref().is_none_or(|t| t.0 != key) {
+            let ds = p.cmp.reference.ds;
+            let times = laps.iter().filter_map(|m| {
+                let g = LapGrid::new(&self.db.lap(m.id).ok()?);
+                let at = |i: usize| g.time_at(i as f32 * ds);
+                let per = p.cmp.corners.iter().map(|c| at(c.seg.1) - at(c.seg.0));
+                Some((m.id, per.collect()))
+            });
+            self.corner_times = Some((key, times.collect()));
+        }
+        self.corner_times.as_ref().map(|t| t.1.clone()).unwrap_or_default()
     }
 
     pub fn meta(&self, id: i64) -> Option<&LapMeta> {
@@ -286,6 +362,7 @@ impl App {
     pub fn analyze(&mut self, id: i64) {
         self.mine_id = Some(id);
         let Some(m) = self.meta(id).cloned() else { return };
+        self.session = Some(m.session_id);
         let fits = self
             .ref_id
             .and_then(|r| self.meta(r))
@@ -294,14 +371,20 @@ impl App {
             let r = self.db.reference_for(&m);
             let chosen = self.check(r).flatten().map(|l| l.meta.id).filter(|r| *r != id);
             self.ref_id = chosen.or_else(|| {
+                // De preferência uma volta limpa; na falta, qualquer uma que não seja de boxes.
                 self.metas
                     .iter()
-                    .filter(|o| o.id != id && o.same_track(&m) && o.clean())
-                    .min_by(|a, b| a.time.total_cmp(&b.time))
+                    .filter(|o| o.id != id && o.same_track(&m) && !o.pit)
+                    .min_by(|a, b| a.valid.cmp(&b.valid).reverse().then(a.time.total_cmp(&b.time)))
                     .map(|o| o.id)
             });
+            // Sem outra volta na pista, a tela abre comparando a volta com ela mesma.
+            self.ref_id.get_or_insert(id);
         }
-        self.view = View::Analysis;
+        self.view = View::Sessions;
+        if self.page == Page::List {
+            self.page = Page::Session;
+        }
     }
 
     /// Mantém `pair` de acordo com as voltas escolhidas.
@@ -323,7 +406,7 @@ impl App {
             return false;
         };
         let cmp = compare(&m, &r);
-        self.pov = Pov::default();
+        self.pov.start(0.0);
         self.pair = Some(Pair {
             window: crate::charts::Span::full(cmp.reference.len),
             mine: m.meta,
@@ -508,26 +591,24 @@ impl App {
 
     fn capture(&mut self, ctx: &Context) {
         let Some(s) = &mut self.shots else { return };
-        self.view = MENU[s.step.min(MENU.len() - 1)].0;
-        self.pov.t = 24.0;
+        const STEPS: [(&str, View, Page); 9] = [
+            ("ao-vivo", View::Live, Page::List),
+            ("sessoes", View::Sessions, Page::List),
+            ("sessao", View::Sessions, Page::Session),
+            ("curva", View::Sessions, Page::Corner(Some(0))),
+            ("volta", View::Sessions, Page::Corner(None)),
+            ("coaching", View::Coaching, Page::List),
+            ("guia", View::Guide, Page::List),
+            ("setups", View::Setups, Page::List),
+            ("configuracoes", View::Config, Page::List),
+        ];
+        let name;
+        (name, self.view, self.page) = STEPS[s.step.min(STEPS.len() - 1)];
         s.frames += 1;
         // O painel ao vivo precisa de alguns segundos de volta para ter o que mostrar.
         let wait = if s.step == 0 { 240 } else { 15 };
         if s.frames == wait {
-            let path = s.dir.join(format!(
-                "{}-{}.png",
-                s.step + 1,
-                [
-                    "ao-vivo",
-                    "sessoes",
-                    "analise",
-                    "coaching",
-                    "guia",
-                    "onboard",
-                    "setups",
-                    "configuracoes"
-                ][s.step]
-            ));
+            let path = s.dir.join(format!("{}-{name}.png", s.step + 1));
             ctx.request_screenshot(move |img| {
                 let _ = save_png(&path, &img);
             });
@@ -535,7 +616,7 @@ impl App {
         if s.frames > wait + 15 {
             s.step += 1;
             s.frames = 0;
-            if s.step == MENU.len() {
+            if s.step == STEPS.len() {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         }
@@ -568,7 +649,7 @@ impl eframe::App for App {
             views::setups::watch(self);
         }
         self.capture(ctx);
-        let playing = self.view == View::Pov && self.pov.playing;
+        let playing = self.view == View::Sessions && self.pov.playing && matches!(self.page, Page::Corner(_));
         let ms = match self.view {
             _ if playing => 8,
             View::Live => 33,
@@ -590,6 +671,10 @@ impl eframe::App for App {
                 for (v, name) in MENU {
                     let b = Button::selectable(self.view == v, RichText::new(name).size(15.0));
                     if ui.add_sized([166.0, 32.0], b).clicked() {
+                        // Clicar de novo em Sessões volta para a lista.
+                        if self.view == v {
+                            self.page = Page::List;
+                        }
                         self.view = v;
                     }
                 }
@@ -628,11 +713,13 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(PAGE).inner_margin(18))
             .show(ui, |ui| match self.view {
                 View::Live => views::live::show(self, ui, &live),
-                View::Sessions => views::sessions::show(self, ui),
-                View::Analysis => views::analysis::show(self, ui),
+                View::Sessions => match self.page {
+                    Page::List => views::sessions::show(self, ui),
+                    Page::Session => views::session::show(self, ui),
+                    Page::Corner(c) => views::corner::show(self, ui, c),
+                },
                 View::Coaching => views::coaching::show(self, ui),
                 View::Guide => views::guide::show(self, ui, &live),
-                View::Pov => views::pov::show(self, ui),
                 View::Setups => views::setups::show(self, ui, &live),
                 View::Config => views::config::show(self, ui),
             });
@@ -776,6 +863,178 @@ mod tests {
         click(&mut app, &ctx, "Restaurar padrão");
         assert_eq!(on(&app), [true; 9]);
         assert_eq!(OverlayCfg::load(&app.db).hotkey.label(), "Alt+F9");
+
+        // Sessões: escolher a sessão, abrir uma curva, andar entre elas e voltar.
+        app.load_demo();
+        click(&mut app, &ctx, "Sessões");
+        assert!(app.page == Page::List);
+        click(&mut app, &ctx, "Autódromo Demo");
+        assert!(app.page == Page::Session);
+        let mine = app.meta(app.mine_id.unwrap()).unwrap().clone();
+        let laps = app.session_laps(mine.session_id);
+        assert!(
+            laps.iter().all(|m| !m.clean() || m.time >= mine.time),
+            "abre na melhor volta"
+        );
+        assert_ne!(app.mine_id, app.ref_id);
+        click(&mut app, &ctx, "Volta 2");
+        assert_eq!(app.meta(app.mine_id.unwrap()).unwrap().lap_number, 2);
+        click(&mut app, &ctx, "Analisar");
+        assert!(app.page == Page::Corner(Some(0)));
+        click(&mut app, &ctx, "Próxima ›");
+        assert!(app.page == Page::Corner(Some(1)));
+        // Os carros andam ao reproduzir e, em pausa, seguem o mouse sobre os gráficos.
+        let start = app.pov.t;
+        click(&mut app, &ctx, "Reproduzir");
+        (0..10).for_each(|_| drop(frame(&mut app, &ctx, vec![])));
+        assert!(app.pov.playing && app.pov.t > start);
+        click(&mut app, &ctx, "Pausar");
+        let paused = app.pov.t;
+        let screen = ctx.content_rect();
+        let over = pos2(screen.right() - 120.0, screen.bottom() - 90.0);
+        (0..3).for_each(|_| drop(frame(&mut app, &ctx, vec![egui::Event::PointerMoved(over)])));
+        assert!(!app.pov.playing && app.pov.t > paused);
+        let times = app.corner_times();
+        assert_eq!(times.len(), laps.len());
+        click(&mut app, &ctx, "Sessão");
+        assert!(app.page == Page::Session);
+        app.run_confirmed(Confirm::Session(mine.session_id));
+        frame(&mut app, &ctx, vec![]);
+        assert!(app.page == Page::List);
         app.shared.stop.store(true, Relaxed);
+    }
+
+    /// Desenha as telas em PNG sem abrir janela: útil com um jogo aberto. Usa o banco de
+    /// `SRA_DATA_DIR` (ou a demonstração, se ele estiver vazio) e grava em `SRA_TELAS`.
+    #[test]
+    #[ignore = "gera imagens, não verifica nada"]
+    fn draw_screens() {
+        let out = PathBuf::from(std::env::var("SRA_TELAS").expect("SRA_TELAS"));
+        let ctx = Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::new(&ctx, None).unwrap();
+        if app.metas.is_empty() {
+            app.load_demo();
+        }
+        let session = app.metas.iter().find(|m| m.kind == LapKind::Own).unwrap().session_id;
+        let mut atlas = Atlas::default();
+        let mut shot = |app: &mut App, name: &str| {
+            for _ in 0..4 {
+                atlas.frame(app, &ctx, false);
+            }
+            let img = atlas.frame(app, &ctx, true);
+            save_png(&out.join(format!("{name}.png")), &img).unwrap();
+        };
+        app.view = View::Sessions;
+        shot(&mut app, "sessoes");
+        app.open_session(session);
+        shot(&mut app, "sessao");
+        app.pick = Some(Pick::Reference(0));
+        shot(&mut app, "referencias");
+        app.pick = None;
+        let worst = app.pair.as_ref().unwrap().cmp.killers[0].corner;
+        app.page = Page::Corner(Some(worst));
+        shot(&mut app, "curva");
+        app.pov.t += 3.0;
+        app.pov.show_top();
+        app.corner_tab = 0;
+        shot(&mut app, "curva-cima");
+        app.page = Page::Corner(None);
+        shot(&mut app, "volta");
+        app.shared.stop.store(true, Relaxed);
+    }
+
+    /// Imagem simples: o `ColorImage` do egui não deixa alterar os pixels.
+    struct Img(usize, Vec<Color32>);
+
+    #[derive(Default)]
+    struct Atlas(HashMap<TextureId, Img>);
+
+    impl Atlas {
+        /// Os quadros de aquecimento só acomodam o layout; não vale a pena pintá-los.
+        fn frame(&mut self, app: &mut App, ctx: &Context, paint: bool) -> ColorImage {
+            let size = [1360usize, 860];
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0] as f32, size[1] as f32))),
+                // Pula as animações de abertura das janelas.
+                time: Some(ctx.input(|i| i.time) + 1.0),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut eframe::Frame::_new_kittest()));
+            for (id, d) in out
+                .textures_delta
+                .set
+                .iter()
+                .flat_map(|(id, all)| all.iter().map(move |d| (*id, d)))
+            {
+                let ImageData::Color(new) = &d.image;
+                let (w, px) = (new.width(), new.pixels());
+                match d.pos {
+                    None => drop(self.0.insert(id, Img(w, px.to_vec()))),
+                    Some([x, y]) => {
+                        let old = self.0.get_mut(&id).unwrap();
+                        for (row, line) in px.chunks(w).enumerate() {
+                            let to = (y + row) * old.0 + x;
+                            old.1[to..to + w].copy_from_slice(line);
+                        }
+                    }
+                }
+            }
+            out.textures_delta.clear();
+            let mut img = Img(size[0], vec![crate::theme::PAGE; size[0] * size[1]]);
+            let shapes = if paint { out.shapes } else { Vec::new() };
+            for prim in ctx.tessellate(shapes, out.pixels_per_point) {
+                if let epaint::Primitive::Mesh(m) = prim.primitive {
+                    raster(&mut img, &m, prim.clip_rect, &self.0[&m.texture_id]);
+                }
+            }
+            ColorImage::new(size, img.1)
+        }
+    }
+
+    fn raster(img: &mut Img, m: &Mesh, clip: Rect, tex: &Img) {
+        let (w, h) = (img.0, img.1.len() / img.0);
+        for t in m.indices.chunks(3) {
+            let v = [0, 1, 2].map(|i| m.vertices[t[i] as usize]);
+            let q = v.map(|v| v.pos);
+            let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
+            let area = cross(q[1] - q[0], q[2] - q[0]);
+            if area.abs() < 1e-6 {
+                continue;
+            }
+            let b = Rect::from_points(&q).intersect(clip);
+            let (x0, x1) = (
+                b.left().floor().max(0.0) as usize,
+                (b.right().ceil().max(0.0) as usize).min(w),
+            );
+            let (y0, y1) = (
+                b.top().floor().max(0.0) as usize,
+                (b.bottom().ceil().max(0.0) as usize).min(h),
+            );
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let c = pos2(x as f32 + 0.5, y as f32 + 0.5);
+                    let k1 = cross(c - q[0], q[2] - q[0]) / area;
+                    let k2 = cross(q[1] - q[0], c - q[0]) / area;
+                    let k = [1.0 - k1 - k2, k1, k2];
+                    if k.iter().any(|k| *k < 0.0) || !clip.contains(c) {
+                        continue;
+                    }
+                    let mix = |f: &dyn Fn(usize) -> f32| (0..3).map(|i| f(i) * k[i]).sum::<f32>();
+                    let at = |u: f32, n: usize| ((u * n as f32) as usize).min(n - 1);
+                    let (tx, ty) = (
+                        at(mix(&|i| v[i].uv.x), tex.0),
+                        at(mix(&|i| v[i].uv.y), tex.1.len() / tex.0),
+                    );
+                    let texel = tex.1[ty * tex.0 + tx].to_array();
+                    let src: [f32; 4] =
+                        std::array::from_fn(|j| mix(&|i| v[i].color.to_array()[j] as f32) * texel[j] as f32 / 255.0);
+                    let px = &mut img.1[y * w + x];
+                    let old = px.to_array();
+                    let new = |j: usize| (src[j] + old[j] as f32 * (1.0 - src[3] / 255.0)).min(255.0) as u8;
+                    *px = Color32::from_rgb(new(0), new(1), new(2));
+                }
+            }
+        }
     }
 }
