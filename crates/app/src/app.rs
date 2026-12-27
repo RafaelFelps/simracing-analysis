@@ -1,3 +1,4 @@
+use crate::hotkey::{self, Hotkey};
 use crate::overlay::OverlayCfg;
 use crate::theme::*;
 use crate::views::{self, pov::Pov, setups::SetupsView};
@@ -14,8 +15,8 @@ use sra_core::storage::Db;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, atomic::Ordering::Relaxed, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, atomic::Ordering::Relaxed, mpsc};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -85,6 +86,11 @@ pub struct App {
     pub settings: Settings,
     pub roots: Roots,
     overlay: Option<Child>,
+    want_key: Arc<Mutex<Hotkey>>,
+    keys: mpsc::Receiver<()>,
+    next_key: Instant,
+    /// Data do executável ao abrir, para notar uma atualização com o app aberto.
+    built: Option<SystemTime>,
     pub confirm: Option<(String, Confirm)>,
     toasts: Vec<(String, bool, Instant)>,
     next_scan: Instant,
@@ -98,13 +104,19 @@ struct Shots {
 }
 
 impl App {
-    pub fn new(shots: Option<PathBuf>) -> Result<App> {
+    pub fn new(ctx: &Context, shots: Option<PathBuf>) -> Result<App> {
         let db = Db::open_default()?;
         let settings: Settings = db.get("settings")?.unwrap_or_default();
         let shared = Arc::new(Shared::default());
         let (tx, rx) = mpsc::channel();
         shared.demo.store(shots.is_some(), Relaxed);
         service::spawn(shared.clone(), Some(tx));
+        let want_key = Arc::new(Mutex::new(OverlayCfg::load(&db).hotkey));
+        let (key_tx, keys) = mpsc::channel();
+        if shots.is_none() {
+            let ctx = ctx.clone();
+            hotkey::listen(want_key.clone(), key_tx, move || ctx.request_repaint());
+        }
         let mut app = App {
             metas: db.metas()?,
             flows: db.flows()?,
@@ -125,6 +137,10 @@ impl App {
             roots: Roots::new(),
             settings,
             overlay: None,
+            want_key,
+            keys,
+            next_key: Instant::now(),
+            built: exe_date(),
             confirm: None,
             toasts: Vec::new(),
             next_scan: Instant::now(),
@@ -178,6 +194,28 @@ impl App {
         self.check(r);
         if c.moving && !self.overlay_on() {
             self.toggle_overlay();
+        }
+    }
+
+    fn hotkey(&self) -> Hotkey {
+        self.want_key.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Atende o atalho e acompanha a troca dele, que também pode ser feita no overlay.
+    fn hotkeys(&mut self) {
+        if self.next_key < Instant::now() {
+            self.next_key = Instant::now() + Duration::from_secs(1);
+            let new = OverlayCfg::load(&self.db).hotkey;
+            *self.want_key.lock().unwrap_or_else(|e| e.into_inner()) = new;
+        }
+        while self.keys.try_recv().is_ok() {
+            if self.overlay_on() {
+                let mut c = OverlayCfg::load(&self.db);
+                c.hidden = !c.hidden;
+                self.save_overlay_cfg(&c);
+            } else {
+                self.toggle_overlay();
+            }
         }
     }
 
@@ -386,6 +424,16 @@ impl App {
             self.stop_overlay();
             return;
         }
+        // O overlay sairia de outra versão do app, e as configurações não bateriam.
+        if self.built != exe_date() {
+            return self.error("O app foi atualizado. Feche e abra de novo para usar o overlay.");
+        }
+        let mut c = OverlayCfg::load(&self.db);
+        if c.hidden {
+            c.hidden = false;
+            let r = self.db.put("overlay", &c);
+            self.check(r);
+        }
         let demo = self.shared.demo.load(Relaxed);
         let r = std::env::current_exe().and_then(|exe| {
             let mut c = Command::new(exe);
@@ -495,6 +543,13 @@ impl App {
     }
 }
 
+fn exe_date() -> Option<SystemTime> {
+    std::env::current_exe()
+        .and_then(std::fs::metadata)
+        .and_then(|m| m.modified())
+        .ok()
+}
+
 pub fn save_png(path: &std::path::Path, img: &ColorImage) -> Result<()> {
     let f = std::io::BufWriter::new(std::fs::File::create(path)?);
     let mut e = png::Encoder::new(f, img.resolution()[0] as u32, img.resolution()[1] as u32);
@@ -507,6 +562,7 @@ pub fn save_png(path: &std::path::Path, img: &ColorImage) -> Result<()> {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.events();
+        self.hotkeys();
         if self.next_scan < Instant::now() {
             self.next_scan = Instant::now() + Duration::from_secs(5);
             views::setups::watch(self);
@@ -548,13 +604,14 @@ impl eframe::App for App {
                     {
                         self.toggle_overlay();
                     }
-                    if on {
+                    if ui
+                        .add_sized([166.0, 30.0], Button::new("Configurar overlay"))
+                        .on_hover_text(format!("{} mostra e oculta o overlay", self.hotkey().label()))
+                        .clicked()
+                    {
                         let mut c = OverlayCfg::load(&self.db);
-                        let label = if c.moving { "Fixar widgets" } else { "Mover widgets" };
-                        if ui.add_sized([166.0, 30.0], Button::new(label)).clicked() {
-                            c.moving = !c.moving;
-                            self.save_overlay_cfg(&c);
-                        }
+                        c.moving = !c.moving;
+                        self.save_overlay_cfg(&c);
                     }
                     let (color, text) = match live.sim {
                         Some(s) => (GOOD, s.label()),
@@ -642,5 +699,83 @@ impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.stop_overlay();
         self.shared.stop.store(true, Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(app: &mut App, ctx: &Context, events: Vec<egui::Event>) -> Vec<(String, Pos2)> {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 860.0))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut eframe::Frame::_new_kittest()));
+        out.textures_delta.clear();
+        let texts = out.shapes.iter().filter_map(|s| match &s.shape {
+            Shape::Text(t) => Some((t.galley.text().to_string(), t.pos + t.galley.size() / 2.0)),
+            _ => None,
+        });
+        texts.collect()
+    }
+
+    fn click(app: &mut App, ctx: &Context, label: &str) {
+        frame(app, ctx, vec![]);
+        let all = frame(app, ctx, vec![]);
+        let at = all.iter().find(|t| t.0 == label).unwrap_or_else(|| panic!("{label}")).1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(app, ctx, vec![egui::Event::PointerMoved(at)]);
+        frame(app, ctx, vec![button(true)]);
+        frame(app, ctx, vec![button(false)]);
+    }
+
+    /// As opções clicadas em Configurações chegam ao banco, de onde o overlay as lê.
+    #[test]
+    fn settings_screen_changes_the_overlay_config() {
+        let dir = std::env::temp_dir().join(format!("sra-app-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // SAFETY: é o único teste deste executável que lê ou altera o ambiente.
+        unsafe { std::env::set_var("SRA_DATA_DIR", &dir) };
+        let ctx = Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::new(&ctx, None).unwrap();
+        click(&mut app, &ctx, "Configurações");
+        assert!(app.view == View::Config);
+        let on = |app: &App| {
+            OverlayCfg::load(&app.db)
+                .widgets
+                .iter()
+                .map(|w| w.on)
+                .collect::<Vec<_>>()
+        };
+        click(&mut app, &ctx, "Volante");
+        assert_eq!(on(&app), [true, true, true, true, true, false]);
+        click(&mut app, &ctx, "Próxima curva");
+        assert_eq!(on(&app), [true, false, true, true, true, false]);
+
+        // Trocar o atalho: clica no botão e aperta a combinação.
+        click(&mut app, &ctx, "Ctrl+Shift+O");
+        let key = egui::Event::Key {
+            key: Key::F9,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::ALT,
+        };
+        frame(&mut app, &ctx, vec![key]);
+        assert_eq!(OverlayCfg::load(&app.db).hotkey.label(), "Alt+F9");
+
+        // "Restaurar padrão" mantém o atalho escolhido.
+        click(&mut app, &ctx, "Restaurar padrão");
+        assert_eq!(on(&app), [true; 6]);
+        assert_eq!(OverlayCfg::load(&app.db).hotkey.label(), "Alt+F9");
+        app.shared.stop.store(true, Relaxed);
     }
 }

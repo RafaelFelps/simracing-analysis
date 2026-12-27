@@ -5,6 +5,7 @@
 //! deixa os cliques passarem; no modo de edição ela cobre a tela inteira.
 
 use crate::charts::meter;
+use crate::hotkey::{self, Hotkey};
 use crate::theme::*;
 use eframe::egui::*;
 use serde::{Deserialize, Serialize};
@@ -104,6 +105,9 @@ pub struct OverlayCfg {
     pub opacity: f32,
     /// Modo de edição: os widgets podem ser arrastados.
     pub moving: bool,
+    /// Escondido pelo atalho; o processo continua pronto para voltar na hora.
+    pub hidden: bool,
+    pub hotkey: Hotkey,
     /// Segundos mostrados no gráfico de pedais.
     pub graph_secs: f32,
     /// Giro total do volante, em graus, quando o jogo não informa.
@@ -116,6 +120,8 @@ impl Default for OverlayCfg {
             widgets: Kind::ALL.map(Widget::new).to_vec(),
             opacity: 0.7,
             moving: false,
+            hidden: false,
+            hotkey: Hotkey::default(),
             graph_secs: 8.0,
             wheel_range: 900.0,
         }
@@ -130,20 +136,23 @@ impl OverlayCfg {
                 c.widgets.push(Widget::new(k));
             }
         }
+        // Configurar sempre mostra os widgets, mesmo que o atalho os tenha escondido.
+        c.hidden &= !c.moving;
         c
     }
 
-    /// Volta ao desenho inicial, sem sair do modo de edição.
+    /// Volta ao desenho inicial, sem sair do modo de edição nem trocar o atalho.
     pub fn reset(&mut self) {
         *self = OverlayCfg {
             moving: self.moving,
+            hotkey: self.hotkey.clone(),
             ..Default::default()
         };
     }
 
     /// A menor área que contém os widgets ligados.
     fn bounds(&self) -> Rect {
-        let on = self.widgets.iter().filter(|w| w.on);
+        let on = self.widgets.iter().filter(|w| w.on && !self.hidden);
         let r = on.fold(Rect::NOTHING, |r, w| r.union(w.rect()));
         if r.is_positive() {
             r.expand(2.0)
@@ -237,6 +246,20 @@ fn desktop() -> (Rect, Rect) {
     (all, main)
 }
 
+/// Posição do mouse em pixels, mesmo quando os cliques passam direto pela janela.
+#[cfg(windows)]
+fn cursor() -> Option<Pos2> {
+    let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+    // SAFETY: `p` é local e válido durante a chamada.
+    let ok = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) } != 0;
+    ok.then(|| pos2(p.x as f32, p.y as f32))
+}
+
+#[cfg(not(windows))]
+fn cursor() -> Option<Pos2> {
+    None
+}
+
 #[cfg(not(windows))]
 fn desktop() -> (Rect, Rect) {
     let r = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
@@ -282,7 +305,8 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 shared,
                 cfg,
                 area,
-                editing: false,
+                clickable: false,
+                mouse: (Pos2::ZERO, Instant::now() - GEAR_TIME),
                 grab: None,
                 history: History::default(),
                 reference: None,
@@ -296,13 +320,19 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
     )
 }
 
+/// Quanto tempo o botão de configuração fica visível depois que o mouse para.
+const GEAR_TIME: Duration = Duration::from_secs(2);
+
 struct Overlay {
     db: Db,
     shared: Arc<Shared>,
     cfg: OverlayCfg,
     /// Onde a janela está; os widgets são desenhados em relação a ela.
     area: Rect,
-    editing: bool,
+    /// A janela está recebendo cliques, em vez de deixá-los passar para o jogo.
+    clickable: bool,
+    /// Última posição do mouse e quando ele se mexeu.
+    mouse: (Pos2, Instant),
     /// Widget sendo arrastado e a distância do ponteiro até o canto dele.
     grab: Option<(usize, Vec2)>,
     history: History,
@@ -334,12 +364,57 @@ impl Overlay {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(area.min));
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(area.size()));
         }
-        if self.editing != self.cfg.moving {
-            self.editing = self.cfg.moving;
-            ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(!self.editing));
-            if self.editing {
+    }
+
+    fn set_clickable(&mut self, ctx: &Context, on: bool) {
+        if self.clickable != on {
+            self.clickable = on;
+            ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(!on));
+            if on && self.cfg.moving {
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
+        }
+    }
+
+    /// Botão de configuração: aparece no widget sob o mouse. A janela só passa a receber
+    /// cliques enquanto o mouse está em cima do botão.
+    fn gear(&mut self, ui: &mut Ui, origin: Vec2) {
+        let ctx = ui.ctx().clone();
+        let Some(at) = cursor().map(|p| p / ctx.pixels_per_point()) else {
+            return;
+        };
+        if at != self.mouse.0 {
+            self.mouse = (at, Instant::now());
+        }
+        let recent = self.mouse.1.elapsed() < GEAR_TIME;
+        let over = self
+            .cfg
+            .widgets
+            .iter()
+            .filter(|w| w.on && !self.cfg.hidden)
+            .map(|w| w.rect())
+            .find(|r| r.contains(at));
+        let gear = over.map(|r| Rect::from_min_size(r.right_top() + vec2(-32.0, 4.0), Vec2::splat(28.0)));
+        let on = gear.is_some_and(|g| g.contains(at));
+        self.set_clickable(&ctx, on);
+        let Some(g) = gear.filter(|_| recent || on).map(|g| g.translate(-origin)) else {
+            return;
+        };
+        let click = ui
+            .interact(g, Id::unique("engrenagem"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let p = ui.painter();
+        p.rect(
+            g,
+            6,
+            if on { MINE } else { RAISED },
+            Stroke::new(1.0, INK2),
+            StrokeKind::Inside,
+        );
+        p.text(g.center(), Align2::CENTER_CENTER, "⚙", FontId::proportional(18.0), INK);
+        if click.clicked() {
+            self.cfg.moving = true;
+            self.save();
         }
     }
 
@@ -414,14 +489,16 @@ impl eframe::App for Overlay {
             self.history.push(f.throttle, f.brake, self.cfg.graph_secs);
         }
         let origin = self.area.min.to_vec2();
-        if !self.editing {
-            if let Some(f) = &live {
+        if !self.cfg.moving {
+            if let Some(f) = live.as_ref().filter(|_| !self.cfg.hidden) {
                 for w in self.cfg.widgets.iter().filter(|w| w.on) {
                     self.draw(ui.painter(), w, w.rect().translate(-origin), f, &self.history);
                 }
             }
+            self.gear(ui, origin);
             return;
         }
+        self.set_clickable(&ctx, true);
         self.edit(ui, origin);
         // Sem o carro na pista, mostra valores de exemplo para dar para posicionar.
         let sample = live.is_none().then(|| History::sample(self.cfg.graph_secs));
@@ -491,7 +568,7 @@ impl Overlay {
             }
         }
         self.grab = grab;
-        if ui.input(|i| i.key_pressed(Key::Escape)) {
+        if ui.input(|i| i.key_pressed(Key::Escape)) && !hotkey::capturing(ui.ctx()) {
             self.cfg.moving = false;
             dirty = true;
         }
@@ -505,7 +582,7 @@ impl Overlay {
         let ppp = ctx.pixels_per_point();
         let center = (main.center() / ppp).to_vec2() - origin;
         let mut c = self.cfg.clone();
-        Window::new("Editar overlay")
+        Window::new("Configurar overlay")
             .collapsible(false)
             .resizable(false)
             .pivot(Align2::CENTER_CENTER)
@@ -729,6 +806,9 @@ pub fn settings(ui: &mut Ui, c: &mut OverlayCfg) {
             ui.add_enabled(w.on, Slider::new(&mut w.scale, SCALES).custom_formatter(pct));
             ui.end_row();
         }
+        ui.label("Atalho para mostrar e ocultar");
+        hotkey::picker(ui, &mut c.hotkey);
+        ui.end_row();
         ui.label("Opacidade do fundo");
         ui.add(Slider::new(&mut c.opacity, 0.0..=1.0).custom_formatter(pct));
         ui.end_row();

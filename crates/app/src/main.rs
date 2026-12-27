@@ -2,6 +2,7 @@
 
 mod app;
 mod charts;
+mod hotkey;
 mod overlay;
 mod theme;
 mod views;
@@ -32,7 +33,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(app::App::new(shots.map(Into::into))?))
+            Ok(Box::new(app::App::new(&cc.egui_ctx, shots.map(Into::into))?))
         }),
     )
 }

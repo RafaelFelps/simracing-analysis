@@ -13,7 +13,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let mut c = old.clone();
             settings(ui, &mut c);
             ui.horizontal(|ui| {
-                if ui.button(if c.moving { "Fixar widgets" } else { "Mover widgets" }).clicked() {
+                if ui.button(if c.moving { "Fixar widgets" } else { "Configurar sobre o jogo" }).clicked() {
                     c.moving = !c.moving;
                 }
                 if ui.button("Restaurar padrão").clicked() {
