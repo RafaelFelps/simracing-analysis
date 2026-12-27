@@ -1,0 +1,71 @@
+# SimRacing Analysis
+
+App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde você perde tempo e gerencia seus setups. Tudo fica no seu computador: não há conta nem servidor.
+
+![Análise](docs/img/3-analise.png)
+
+## Jogos
+
+| Jogo | Telemetria | Situação |
+|---|---|---|
+| Le Mans Ultimate | `LMU_Data` (oficial) | Offsets conferidos com o header do jogo e testes simulados. Falta validar em pista |
+| Assetto Corsa EVO | `acevo_pmf_*` | Lido ao vivo na versão 0.10.2, em Free Roam. Falta validar uma volta completa |
+| Assetto Corsa | `acpmf_*` | Só testes automáticos |
+| Automobilista 2 | `$pcars2$` | Só testes automáticos |
+
+- **LMU**: em Configurações do jogo, "Enable external plugins" precisa estar ligado.
+- **AMS2**: ligue a memória compartilhada "Project CARS 2" nas opções de sistema.
+- **AC EVO**: o Free Roam não publica voltas, então nada é gravado nele.
+
+## O que faz
+
+- **Voltas ilimitadas**: gravação automática de toda volta completa, com pedais, volante, marcha, posição e pneus.
+- **Sessões**: melhor volta, volta teórica, regularidade e dicas.
+- **Análise e Timekillers**: compara duas voltas, ordena as curvas pelo tempo perdido e aponta a causa.
+- **Coaching**: transforma as 3 piores curvas em etapas com meta; as voltas seguintes contam sozinhas.
+- **Guia de pista**: freada, marcha, velocidade e retomada de cada curva, a partir da sua referência.
+- **Onboard**: a volta em primeira pessoa, reconstruída da telemetria, com o adversário como fantasma.
+- **Overlay**: diferença ao vivo, próxima curva, pedais e mini mapa.
+- **Comparar com outros pilotos**: no LMU e no AMS2, guarda a volta do rival mais rápido da sua classe em cada sessão. Voltas também podem ser trocadas em arquivos `.srlap`.
+- **Setup Manager**: importa arquivos, pastas e zips, reconhece jogo, carro e pista, e instala na pasta certa com backup.
+
+![Overlay](docs/img/9-overlay.png)
+
+## Limites
+
+- **Setups e voltas de profissionais não vêm no app.** Os catálogos da Hymo e do Track Titan são conteúdo pago deles. O app instala os arquivos que você baixar.
+- O overlay não aparece sobre jogos em tela cheia exclusiva: use janela sem bordas.
+- O AMS2 não publica os pedais dos rivais; a comparação com eles é só de velocidade e traçado.
+- A largura da pista no Onboard é aproximada.
+- "Terços" são partes iguais da pista, não os setores oficiais.
+- Os setups do AMS2 não se identificam: importe-os pelo botão próprio.
+
+O app só lê a memória que os jogos publicam para esse fim. Não injeta código nem escreve no processo do jogo.
+
+## Compilar
+
+Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
+
+```powershell
+cargo run --release -p simracing-analysis
+```
+
+Outros comandos:
+
+```powershell
+cargo test --workspace
+```
+
+```powershell
+cargo run -p sra-core --example diagnostico
+```
+
+O diagnóstico mostra o que cada jogo aberto está publicando; é o primeiro passo se algo não for gravado.
+
+## Código
+
+- `crates/core`: leitores (`sims`), gravador, análise, coaching, setups e banco SQLite. Sem interface.
+- `crates/app`: interface em egui e o overlay, que é o mesmo executável em outro processo.
+- [docs/telemetria.md](docs/telemetria.md): origem e particularidades de cada formato.
+
+As voltas ficam em `%APPDATA%\SimRacingAnalysis`. Licença MIT.
