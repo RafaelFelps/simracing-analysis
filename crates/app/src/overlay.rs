@@ -107,6 +107,8 @@ pub struct OverlayCfg {
     pub moving: bool,
     /// Escondido pelo atalho; o processo continua pronto para voltar na hora.
     pub hidden: bool,
+    /// Gravado como `shortcut`: o campo `hotkey` guardava o padrão antigo, que é da AMD.
+    #[serde(rename = "shortcut")]
     pub hotkey: Hotkey,
     /// Segundos mostrados no gráfico de pedais.
     pub graph_secs: f32,
@@ -865,9 +867,11 @@ mod tests {
     #[test]
     fn old_config_keeps_working() {
         let db = Db::memory().unwrap();
-        let old = serde_json::json!({"delta": false, "map": true, "scale": 1.3, "opacity": 0.4, "moving": false});
+        let old = serde_json::json!({"delta": false, "map": true, "scale": 1.3, "opacity": 0.4, "moving": false,
+            "hotkey": {"ctrl": true, "shift": true, "alt": false, "key": "O"}});
         db.put("overlay", &old).unwrap();
         let c = OverlayCfg::load(&db);
+        assert_eq!(c.hotkey, Hotkey::default());
         assert_eq!((c.opacity, c.widgets.len()), (0.4, Kind::ALL.len()));
         // Um widget que ainda não existia quando a configuração foi salva aparece.
         let mut c = c;
