@@ -75,5 +75,37 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
+        ui.add_space(4.0);
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, "Sobre");
+            ui.label(dim(concat!("SimRacing Analysis ", env!("CARGO_PKG_VERSION"))));
+            for (what, who, link) in CREDITS {
+                ui.horizontal(|ui| {
+                    ui.label(dim(what));
+                    ui.hyperlink_to(who, link);
+                });
+            }
+        });
     });
 }
+
+/// Obras de terceiros que exigem crédito.
+const CREDITS: [(&str, &str, &str); 4] = [
+    (
+        "Modelo 3D, simplificado e recolorido:",
+        "BMW M4 GT3, de toddeppe",
+        "https://sketchfab.com/3d-models/bmw-m4-gt3-cbf6fd3ea47f41b3aad3f385ee0ee853",
+    ),
+    (
+        "Licença do modelo:",
+        "CC BY 4.0",
+        "https://creativecommons.org/licenses/by/4.0/",
+    ),
+    (
+        "Mapas:",
+        "© colaboradores do OpenStreetMap (ODbL)",
+        "https://www.openstreetmap.org/copyright",
+    ),
+    ("Mapas:", "f1-circuits (MIT)", "https://github.com/bacinger/f1-circuits"),
+];

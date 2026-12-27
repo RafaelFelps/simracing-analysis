@@ -81,6 +81,16 @@ fn model() -> &'static Model {
     })
 }
 
+/// O ícone das janelas do app.
+pub fn window_icon() -> eframe::egui::IconData {
+    let t = texture(include_bytes!("../assets/icone.png"));
+    eframe::egui::IconData {
+        width: t.side as u32,
+        height: t.side as u32,
+        rgba: t.rgba.into_flattened(),
+    }
+}
+
 fn texture(file: &[u8]) -> Texture {
     let mut reader = png::Decoder::new(std::io::Cursor::new(file))
         .read_info()

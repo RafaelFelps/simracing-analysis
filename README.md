@@ -42,11 +42,17 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 - O AMS2 não publica os pedais dos rivais; a comparação com eles é só de velocidade e traçado.
 - A largura da pista no 3D é aproximada, e o carro é sempre a M4 GT3.
 - Os traçados do guia vêm do f1-circuits (MIT) e do OpenStreetMap (© colaboradores do OpenStreetMap, ODbL). Créditos e licenças em [CREDITOS.md](crates/core/data/CREDITOS.md).
-- O modelo em `crates/app/assets/m4gt3` foi simplificado de um arquivo de terceiros e **não** está sob a licença MIT deste projeto. Confira a licença original antes de tornar o repositório público ou distribuir o app.
+- O carro 3D é baseado em ["BMW M4 GT3"](https://sketchfab.com/3d-models/bmw-m4-gt3-cbf6fd3ea47f41b3aad3f385ee0ee853), de toddeppe, simplificado e recolorido, sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) e não sob a MIT do projeto. Detalhes em [CREDITOS.md](crates/app/assets/m4gt3/CREDITOS.md).
 - "Terços" são partes iguais da pista, não os setores oficiais.
 - Os setups do AMS2 não se identificam: importe-os pelo botão próprio.
 
 O app só lê a memória que os jogos publicam para esse fim. Não injeta código nem escreve no processo do jogo.
+
+## Instalar
+
+Baixe o instalador em [Releases](https://github.com/RafaelFelps/simracing-analysis/releases). Ele instala só para o seu usuário, sem pedir administrador. Ao desinstalar, suas voltas continuam em `%APPDATA%\SimRacingAnalysis`.
+
+O instalador não tem assinatura digital, então o Windows pode avisar que o editor é desconhecido.
 
 ## Compilar
 
@@ -55,6 +61,8 @@ Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
 ```powershell
 cargo run --release -p simracing-analysis
 ```
+
+Para gerar o instalador em `dist`, com [Inno Setup 6](https://jrsoftware.org/isdl.php) e Python: `powershell -ExecutionPolicy Bypass -File instalador\gerar.ps1`.
 
 Outros comandos:
 
