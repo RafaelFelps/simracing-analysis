@@ -9,7 +9,7 @@ App para Windows, em Rust, que grava a telemetria dos simuladores, mostra onde v
 | Jogo | Telemetria | Situação |
 |---|---|---|
 | Le Mans Ultimate | `LMU_Data` (oficial) | Offsets conferidos com o header do jogo e testes simulados. Falta validar em pista |
-| Assetto Corsa EVO | `acevo_pmf_*` | Lido ao vivo na versão 0.10.2, em Free Roam. Falta validar uma volta completa |
+| Assetto Corsa EVO | `acevo_pmf_*` | Validado em pista na versão 0.10.2 (Monza, Time Attack): tempos iguais aos do jogo e as 11 curvas reconhecidas |
 | Assetto Corsa | `acpmf_*` | Só testes automáticos |
 | Automobilista 2 | `$pcars2$` | Só testes automáticos |
 

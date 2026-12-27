@@ -140,7 +140,21 @@ impl App {
         app.refresh_roots();
         app.setups.list = app.db.setups()?;
         if app.shots.is_some() {
-            app.load_demo();
+            // Com voltas próprias no banco, as imagens mostram a mais recente delas.
+            let own = app
+                .metas
+                .iter()
+                .filter(|m| m.sim != Sim::Demo && m.kind == LapKind::Own);
+            match own
+                .max_by_key(|m| (m.recorded_at, m.lap_number))
+                .map(|m| (m.id, m.session_id))
+            {
+                Some((id, session)) => {
+                    app.analyze(id);
+                    app.session = Some(session);
+                }
+                None => app.load_demo(),
+            }
             app.start_flow();
         }
         Ok(app)

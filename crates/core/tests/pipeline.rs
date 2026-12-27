@@ -186,3 +186,25 @@ fn setup_import_and_install_with_backup() {
     assert!(setups::import(&ini, None, &roots, &lib).is_err());
     std::fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn spin_is_reported_as_a_mistake() {
+    let r = reference();
+    let c = compare(r, r);
+    let k = &c.corners[2];
+    let (a, b) = (c.reference.dist(k.start), c.reference.dist(k.end));
+    let mut lap = r.clone();
+    let mut lost = 0.0;
+    for s in &mut lap.samples {
+        if s.dist > a && s.dist < b {
+            s.speed *= 0.3;
+            lost = 8.0 * (s.dist - a) / (b - a);
+        }
+        s.t += lost;
+    }
+    lap.meta.time += lost;
+    let worst = &compare(&lap, r).killers[0];
+    assert_eq!(worst.corner, 2);
+    assert_eq!(worst.causes.len(), 1);
+    assert!(worst.causes[0].starts_with("Rodou"), "{:?}", worst.causes);
+}

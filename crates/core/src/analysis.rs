@@ -448,6 +448,14 @@ fn diagnose(corner: usize, c: &Corner, m: &Grid, r: &Grid, delta: &[f32]) -> Tim
             "Alivie um pouco a pressão para frear no limite do ABS, não dentro dele.",
         ));
     }
+    // Numa rodada ou escapada, as outras causas são só consequência do erro.
+    if loss > 4.0 && me.min_speed < re.min_speed * 0.65 {
+        found = vec![(
+            0.0,
+            format!("Rodou ou saiu da pista: caiu a {:.0} km/h", me.min_speed),
+            "Foi um erro, não falta de ritmo. Entre com mais margem e só volte a apertar quando a curva sair limpa.",
+        )];
+    }
     found.sort_by(|a, b| b.0.total_cmp(&a.0));
     let tip = match found.first() {
         _ if loss < 0.02 => "Aqui você está no ritmo da referência ou melhor.".to_string(),
@@ -524,11 +532,12 @@ pub fn summarize(laps: &[Lap]) -> Option<Summary> {
     } else {
         tips.push("Complete pelo menos 3 voltas limpas para medir sua regularidade.".into());
     }
-    let invalid = laps.iter().filter(|l| !l.meta.valid).count();
-    if invalid * 3 > laps.len() {
+    // Volta de saída ou de boxes nunca vale, mas isso não é erro do piloto.
+    let full = laps.iter().filter(|l| !l.meta.pit).count();
+    let invalid = laps.iter().filter(|l| !l.meta.pit && !l.meta.valid).count();
+    if invalid * 3 > full {
         tips.push(format!(
-            "{invalid} de {} voltas foram anuladas. Deixe uma margem na saída das curvas.",
-            laps.len()
+            "{invalid} de {full} voltas completas foram anuladas. Deixe uma margem na saída das curvas."
         ));
     }
     Some(Summary {

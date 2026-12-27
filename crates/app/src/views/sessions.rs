@@ -117,7 +117,14 @@ fn detail(app: &mut App, ui: &mut Ui, id: i64) {
                 ui,
                 "Melhor volta",
                 &fmt_time(s.best),
-                &format!("{} voltas no ritmo", s.clean),
+                &format!(
+                    "{} no ritmo",
+                    if s.clean == 1 {
+                        "1 volta".into()
+                    } else {
+                        format!("{} voltas", s.clean)
+                    }
+                ),
             );
             tile(
                 ui,
@@ -129,8 +136,16 @@ fn detail(app: &mut App, ui: &mut Ui, id: i64) {
             tile(
                 ui,
                 "Regularidade",
-                &format!("±{:.2} s", s.spread),
-                "desvio entre voltas",
+                &if s.clean > 1 {
+                    format!("±{:.2} s", s.spread)
+                } else {
+                    "--".into()
+                },
+                if s.clean > 1 {
+                    "desvio entre voltas"
+                } else {
+                    "precisa de 2 voltas limpas"
+                },
             );
         });
         if !s.tips.is_empty() {
