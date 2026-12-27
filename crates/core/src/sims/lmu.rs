@@ -99,6 +99,15 @@ fn session_name(n: i32) -> &'static str {
     }
 }
 
+/// O jogo corta o modelo em 29 letras; completa os que se conhece.
+fn full_name(model: String) -> String {
+    match model.as_str() {
+        "Aston Martin Vantage AMR LMGT" => model + "3",
+        "Chevrolet Corvette Z06 LMGT3." => model + "R",
+        _ => model,
+    }
+}
+
 /// Categoria do carro, na ordem de `IP_VehicleClass` do header do jogo. Um código novo,
 /// de uma atualização futura, cai no texto que o próprio jogo mostra.
 fn class_name(code: u8, text: String) -> String {
@@ -134,7 +143,7 @@ fn parse(p: &Page, dists: &mut HashMap<i32, DistTracker>) -> Option<Frame> {
         let r = RivalFrame {
             id,
             driver: p.str(v + 4, 32),
-            car: Some(p.str(t + 796, 30))
+            car: Some(full_name(p.str(t + 796, 30)))
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| p.str(v + 36, 64)),
             class: class_name(p.u8(t + 826), p.str(v + 200, 32)),
@@ -209,6 +218,14 @@ mod tests {
 
     fn put(b: &mut [u8], off: usize, v: &[u8]) {
         b[off..off + v.len()].copy_from_slice(v);
+    }
+
+    #[test]
+    fn completes_names_cut_by_the_game() {
+        let name = |s: &str| full_name(s.into());
+        assert_eq!(name("Aston Martin Vantage AMR LMGT"), "Aston Martin Vantage AMR LMGT3");
+        assert_eq!(name("Chevrolet Corvette Z06 LMGT3."), "Chevrolet Corvette Z06 LMGT3.R");
+        assert_eq!(name("BMW M4 LMGT3"), "BMW M4 LMGT3");
     }
 
     #[test]

@@ -456,7 +456,8 @@ fn diagnose(corner: usize, c: &Corner, m: &Grid, r: &Grid, delta: &[f32]) -> Tim
             "Priorize a saída: a diferença se arrasta por toda a reta seguinte.",
         ));
     }
-    if me.abs_time - re.abs_time > 0.3 {
+    // Rivais vêm sem ABS: sem nenhum registro na volta inteira, não há com o que comparar.
+    if r.abs.contains(&true) && me.abs_time - re.abs_time > 0.3 {
         found.push((
             1.0,
             format!("ABS atuou {:.1} s a mais", me.abs_time - re.abs_time),

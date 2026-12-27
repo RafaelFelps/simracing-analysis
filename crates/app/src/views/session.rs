@@ -5,6 +5,7 @@ use super::sessions::{badge, tag};
 use super::*;
 use crate::app::{Confirm, Page, Pick};
 use crate::charts::circuit_map;
+use eframe::egui::text::{LayoutJob, TextWrapping};
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(id) = app.session else {
@@ -319,14 +320,15 @@ fn laps_card(app: &App, ui: &mut Ui, laps: &[LapMeta]) -> Option<i64> {
     pick
 }
 
-fn lap_tag(p: &Painter, at: Pos2, m: &LapMeta, best: f32) {
+/// Selo da volta; devolve onde ele termina.
+fn lap_tag(p: &Painter, at: Pos2, m: &LapMeta, best: f32) -> f32 {
     let (text, color) = match m {
         m if m.pit => ("Boxes", Color32::from_rgb(0x9a, 0x5a, 0x10)),
         m if !m.valid => ("Anulada", Color32::from_rgb(0xa8, 0x2c, 0x2d)),
         m if m.time == best => ("Mais rápida", Color32::from_rgb(0x9b, 0x2c, 0x86)),
-        _ => return,
+        _ => return at.x,
     };
-    tag(p, at, Align2::LEFT_CENTER, text, color);
+    tag(p, at, Align2::LEFT_CENTER, text, color).right()
 }
 
 fn segments(ui: &mut Ui, c: &sra_core::analysis::Comparison, losses: &[f32]) -> Option<usize> {
@@ -379,7 +381,7 @@ fn picker(app: &mut App, ui: &mut Ui) {
     let mut chosen = None;
     let (mut import, mut default) = (false, false);
     let modal = Modal::new(Id::unique("escolher-volta")).show(ui.ctx(), |ui| {
-        ui.set_width(560.0);
+        ui.set_width(640.0);
         ui.horizontal(|ui| {
             section(
                 ui,
@@ -537,15 +539,14 @@ fn lap_row(ui: &mut Ui, name: &str, m: &LapMeta, current: bool, best: f32) -> bo
         font,
         MINE,
     );
-    lap_tag(&p, t.right_center() + vec2(10.0, 0.0), m, best);
+    let left = lap_tag(&p, t.right_center() + vec2(10.0, 0.0), m, best) + 12.0;
     let info = format!("{} · {}", m.car_name(), conditions(m));
-    p.text(
-        r.right_center() - vec2(8.0, 0.0),
-        Align2::RIGHT_CENTER,
-        info,
-        FontId::proportional(11.0),
-        INK2,
-    );
+    // O que não couber depois do selo termina em reticências.
+    let right = r.right() - 8.0;
+    let mut job = LayoutJob::simple_singleline(info, FontId::proportional(11.0), INK2);
+    job.wrap = TextWrapping::truncate_at_width((right - left).max(0.0));
+    let g = p.layout_job(job);
+    p.galley(pos2(right - g.size().x, r.center().y - g.size().y / 2.0), g, INK2);
     resp.clicked()
 }
 
