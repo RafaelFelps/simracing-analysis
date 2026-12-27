@@ -5,181 +5,34 @@
 //! deixa os cliques passarem; no modo de edição ela cobre a tela inteira.
 
 use crate::charts::meter;
-use crate::hotkey::{self, Hotkey};
+use crate::hotkey;
 use crate::theme::*;
 use eframe::egui::*;
-use serde::{Deserialize, Serialize};
 use sra_core::live::LiveRef;
 use sra_core::model::*;
+pub use sra_core::overlay::{Kind, OverlayCfg, SCALES, Widget};
 use sra_core::service::{self, Shared};
 use sra_core::stint::Stint;
 use sra_core::storage::Db;
+use sra_core::turn::Turn;
 use std::collections::VecDeque;
 use std::io::Read;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kind {
-    Delta,
-    Corner,
-    Pedals,
-    Map,
-    PedalGraph,
-    Wheel,
-    Tyres,
-    Fuel,
-    Laps,
+/// O retângulo do widget na área de trabalho.
+fn place(w: &Widget) -> Rect {
+    Rect::from_min_size(w.pos.into(), Vec2::from(w.kind.size()) * w.scale)
 }
 
-impl Kind {
-    pub const ALL: [Kind; 9] = [
-        Kind::Delta,
-        Kind::Corner,
-        Kind::Pedals,
-        Kind::Map,
-        Kind::PedalGraph,
-        Kind::Wheel,
-        Kind::Tyres,
-        Kind::Fuel,
-        Kind::Laps,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Kind::Delta => "Diferença para a referência",
-            Kind::Corner => "Próxima curva",
-            Kind::Pedals => "Pedais em barra",
-            Kind::Map => "Mini mapa",
-            Kind::PedalGraph => "Pedais em linha",
-            Kind::Wheel => "Volante",
-            Kind::Tyres => "Pneus",
-            Kind::Fuel => "Combustível",
-            Kind::Laps => "Tempos de volta",
-        }
-    }
-
-    fn size(self) -> Vec2 {
-        match self {
-            Kind::Delta => vec2(150.0, 142.0),
-            Kind::Corner => vec2(210.0, 142.0),
-            Kind::Pedals => vec2(110.0, 142.0),
-            Kind::Map | Kind::Wheel => vec2(142.0, 142.0),
-            Kind::PedalGraph => vec2(320.0, 142.0),
-            Kind::Tyres => vec2(170.0, 142.0),
-            Kind::Fuel => vec2(150.0, 142.0),
-            Kind::Laps => vec2(200.0, 142.0),
-        }
-    }
-
-    fn default_pos(self) -> [f32; 2] {
-        match self {
-            Kind::Delta => [404.0, 44.0],
-            Kind::Corner => [560.0, 44.0],
-            Kind::Pedals => [776.0, 44.0],
-            Kind::Map => [892.0, 44.0],
-            Kind::PedalGraph => [404.0, 192.0],
-            Kind::Wheel => [730.0, 192.0],
-            Kind::Tyres => [404.0, 340.0],
-            Kind::Fuel => [580.0, 340.0],
-            Kind::Laps => [736.0, 340.0],
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Widget {
-    pub kind: Kind,
-    pub on: bool,
-    /// Canto superior esquerdo na área de trabalho.
-    pub pos: [f32; 2],
-    pub scale: f32,
-}
-
-impl Widget {
-    fn new(kind: Kind) -> Self {
-        Widget {
-            kind,
-            on: true,
-            pos: kind.default_pos(),
-            scale: 1.0,
-        }
-    }
-
-    fn rect(&self) -> Rect {
-        Rect::from_min_size(self.pos.into(), self.kind.size() * self.scale)
-    }
-}
-
-pub const SCALES: std::ops::RangeInclusive<f32> = 0.5..=3.0;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct OverlayCfg {
-    pub widgets: Vec<Widget>,
-    pub opacity: f32,
-    /// Modo de edição: os widgets podem ser arrastados.
-    pub moving: bool,
-    /// Escondido pelo atalho; o processo continua pronto para voltar na hora.
-    pub hidden: bool,
-    /// Gravado como `shortcut`: o campo `hotkey` guardava o padrão antigo, que é da AMD.
-    #[serde(rename = "shortcut")]
-    pub hotkey: Hotkey,
-    /// Segundos mostrados no gráfico de pedais.
-    pub graph_secs: f32,
-    /// Giro total do volante, em graus, quando o jogo não informa.
-    pub wheel_range: f32,
-    /// Faixa de temperatura boa dos pneus, em °C.
-    pub tyre_ideal: [f32; 2],
-}
-
-impl Default for OverlayCfg {
-    fn default() -> Self {
-        OverlayCfg {
-            widgets: Kind::ALL.map(Widget::new).to_vec(),
-            opacity: 0.7,
-            moving: false,
-            hidden: false,
-            hotkey: Hotkey::default(),
-            graph_secs: 8.0,
-            wheel_range: 900.0,
-            tyre_ideal: [75.0, 100.0],
-        }
-    }
-}
-
-impl OverlayCfg {
-    pub fn load(db: &Db) -> Self {
-        let mut c: OverlayCfg = db.get("overlay").ok().flatten().unwrap_or_default();
-        for k in Kind::ALL {
-            if !c.widgets.iter().any(|w| w.kind == k) {
-                c.widgets.push(Widget::new(k));
-            }
-        }
-        // Configurar sempre mostra os widgets, mesmo que o atalho os tenha escondido.
-        c.hidden &= !c.moving;
-        c
-    }
-
-    /// Volta ao desenho inicial, sem sair do modo de edição nem trocar o atalho.
-    pub fn reset(&mut self) {
-        *self = OverlayCfg {
-            moving: self.moving,
-            hotkey: self.hotkey.clone(),
-            ..Default::default()
-        };
-    }
-
-    /// A menor área que contém os widgets ligados.
-    fn bounds(&self) -> Rect {
-        let on = self.widgets.iter().filter(|w| w.on && !self.hidden);
-        let r = on.fold(Rect::NOTHING, |r, w| r.union(w.rect()));
-        if r.is_positive() {
-            r.expand(2.0)
-        } else {
-            Rect::from_min_size(Pos2::ZERO, vec2(2.0, 2.0))
-        }
+/// A menor área que contém os widgets ligados.
+fn bounds(c: &OverlayCfg) -> Rect {
+    let on = c.widgets.iter().filter(|w| w.on && !c.hidden);
+    let r = on.fold(Rect::NOTHING, |r, w| r.union(place(w)));
+    if r.is_positive() {
+        r.expand(2.0)
+    } else {
+        Rect::from_min_size(Pos2::ZERO, vec2(2.0, 2.0))
     }
 }
 
@@ -337,7 +190,7 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
         Err(_) => std::process::exit(1),
     };
     let cfg = OverlayCfg::load(&db);
-    let area = cfg.bounds();
+    let area = bounds(&cfg);
     let shared = Arc::new(Shared::default());
     shared.demo.store(demo, Relaxed);
     service::spawn(shared.clone(), None);
@@ -375,6 +228,7 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 reference: None,
                 combo: Default::default(),
                 next_cfg: Instant::now(),
+                turn: Turn::new(&sra_core::data_dir(), sra_core::overlay::LOCK),
                 next_ref: Instant::now(),
                 shot,
                 frames: 0,
@@ -407,6 +261,8 @@ struct Overlay {
     reference: Option<LiveRef>,
     combo: (String, String, String),
     next_cfg: Instant,
+    /// Avisa aos apps abertos que já há um overlay.
+    turn: Turn,
     next_ref: Instant,
     shot: Option<std::path::PathBuf>,
     frames: u32,
@@ -418,6 +274,7 @@ impl Overlay {
         if self.next_cfg <= Instant::now() && self.grab.is_none() {
             self.next_cfg = Instant::now() + Duration::from_millis(200);
             self.cfg = OverlayCfg::load(&self.db);
+            self.turn.mine();
         }
         let area = if self.cfg.moving {
             let ppp = ctx.pixels_per_point();
@@ -425,7 +282,7 @@ impl Overlay {
             // Um pixel a menos: do tamanho exato da tela, o driver trataria como tela cheia.
             Rect::from_min_max(all.min / ppp, (all.max - vec2(0.0, 1.0)) / ppp)
         } else {
-            self.cfg.bounds()
+            bounds(&self.cfg)
         };
         if area != self.area {
             self.area = area;
@@ -449,7 +306,7 @@ impl Overlay {
             .widgets
             .iter()
             .filter(|w| w.on && !self.cfg.hidden)
-            .map(|w| w.rect())
+            .map(place)
             .find(|r| r.contains(at));
         let gear = over.map(|r| Rect::from_min_size(r.right_top() + vec2(-36.0, 4.0), Vec2::splat(32.0)));
         let on = gear.is_some_and(|g| g.contains(at));
@@ -551,7 +408,7 @@ impl eframe::App for Overlay {
         if !self.cfg.moving {
             if let Some(f) = live.as_ref().filter(|_| !self.cfg.hidden) {
                 for w in self.cfg.widgets.iter().filter(|w| w.on) {
-                    self.draw(ui.painter(), w, w.rect().translate(-origin), sim, f, &self.history);
+                    self.draw(ui.painter(), w, place(w).translate(-origin), sim, f, &self.history);
                 }
             }
             self.gear(ui, origin);
@@ -578,7 +435,7 @@ impl eframe::App for Overlay {
             ..Default::default()
         });
         for (i, w) in self.cfg.widgets.iter().enumerate().filter(|w| w.1.on) {
-            let r = w.rect().translate(-origin);
+            let r = place(w).translate(-origin);
             self.draw(ui.painter(), w, r, sim, &f, sample.as_ref().unwrap_or(&self.history));
             let held = self.grab.is_some_and(|g| g.0 == i);
             let line = Stroke::new(if held { 3.0 } else { 1.5 }, ACCENT);
@@ -602,7 +459,7 @@ impl Overlay {
             .iter()
             .enumerate()
             .filter(|w| w.1.on)
-            .map(|(i, w)| (i, w.rect()))
+            .map(|(i, w)| (i, place(w)))
             .collect();
         for &(i, r) in &rects {
             let resp = ui
@@ -1073,24 +930,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn old_config_keeps_working() {
-        let db = Db::memory().unwrap();
-        let old = serde_json::json!({"delta": false, "map": true, "scale": 1.3, "opacity": 0.4, "moving": false,
-            "hotkey": {"ctrl": true, "shift": true, "alt": false, "key": "O"}});
-        db.put("overlay", &old).unwrap();
-        let c = OverlayCfg::load(&db);
-        assert_eq!(c.hotkey, Hotkey::default());
-        assert_eq!((c.opacity, c.widgets.len()), (0.4, Kind::ALL.len()));
-        // Um widget que ainda não existia quando a configuração foi salva aparece.
-        let mut c = c;
-        c.widgets.pop();
-        c.widgets[0].pos = [7.0, 8.0];
-        db.put("overlay", &c).unwrap();
-        let c = OverlayCfg::load(&db);
-        assert_eq!((c.widgets[0].pos, c.widgets.len()), ([7.0, 8.0], Kind::ALL.len()));
-    }
-
-    #[test]
     fn tyres_use_the_units_and_limits_of_each_game() {
         assert_eq!(pressure(Some(Sim::AcEvo), 140.296), "20.3 psi");
         assert_eq!(pressure(Some(Sim::Lmu), 172.4), "172 kPa");
@@ -1103,7 +942,7 @@ mod tests {
 
     #[test]
     fn default_widgets_do_not_overlap() {
-        let r = Kind::ALL.map(|k| Widget::new(k).rect());
+        let r = Kind::ALL.map(|k| place(&Widget::new(k)));
         for (i, a) in r.iter().enumerate() {
             assert!(r[i + 1..].iter().all(|b| !a.intersects(*b)), "{:?}", Kind::ALL[i]);
         }
@@ -1124,9 +963,9 @@ mod tests {
     fn window_covers_only_the_widgets_that_are_on() {
         let mut c = OverlayCfg::default();
         c.widgets.iter_mut().for_each(|w| w.on = w.kind == Kind::Wheel);
-        assert_eq!(c.bounds(), c.widgets[5].rect().expand(2.0));
+        assert_eq!(bounds(&c), place(&c.widgets[5]).expand(2.0));
         c.widgets[5].on = false;
-        assert!(c.bounds().is_positive());
+        assert!(bounds(&c).is_positive());
     }
 
     #[test]

@@ -62,9 +62,9 @@ Requer [Rust](https://rustup.rs) e o Build Tools do Visual Studio com C++.
 cargo run --release -p simracing-analysis
 ```
 
-### Interface nova (teste)
+### Interface nova
 
-`crates/ui` é uma segunda interface para o mesmo núcleo, feita com [Dioxus](https://dioxuslabs.com) e componentes da [rust-ui](https://rust-ui.com) (MIT), com a fonte [Inter](https://rsms.me/inter/) (OFL). Usa o mesmo histórico, a mesma gravação e o overlay do app atual, que precisa estar na mesma pasta. Ainda não tem a reprodução em 3D, a pasta de setups monitorada nem a troca do atalho.
+`crates/ui` é uma segunda interface para o mesmo núcleo, feita com [Dioxus](https://dioxuslabs.com) e componentes da [rust-ui](https://rust-ui.com) (MIT), com a fonte [Inter](https://rsms.me/inter/) (OFL). Usa o mesmo histórico, a mesma gravação e o overlay do app atual, que precisa estar na mesma pasta. Tem tudo o que o app atual tem; a reprodução em 3D usa a placa de vídeo (WebGL). Com os dois abertos, só um grava e só um atende o atalho.
 
 ```powershell
 cargo run --release -p simracing-analysis-ui

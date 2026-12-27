@@ -58,25 +58,11 @@ pub fn watch(app: &mut App) {
     let Some(dir) = app.settings.watch_dir.clone() else {
         return;
     };
-    let files = setups::scan(&dir);
-    let key = format!("vigia:{}", dir.display());
-    let seen: Option<Vec<(PathBuf, u64)>> = app.db.get(&key).ok().flatten();
-    if seen.as_ref() == Some(&files) {
-        return;
+    let r = sra_core::settings::new_setups(&app.db, &dir, &app.roots);
+    let found = app.check(r).unwrap_or_default();
+    if !found.is_empty() {
+        import(app, found, None);
     }
-    let r = app.db.put(&key, &files);
-    if app.check(r).is_none() {
-        return;
-    }
-    // Na primeira vez, o que já estava na pasta fica de fora.
-    let Some(seen) = seen else { return };
-    for (p, _) in files.into_iter().filter(|f| !seen.contains(f)) {
-        // Zips e .ini de outras coisas são comuns nessa pasta: ignora sem alarde.
-        if setups::import(&p, None, &app.roots, &std::env::temp_dir().join("sra-teste-setup")).is_ok() {
-            import(app, vec![p], None);
-        }
-    }
-    let _ = std::fs::remove_dir_all(std::env::temp_dir().join("sra-teste-setup"));
 }
 
 pub fn show(app: &mut App, ui: &mut Ui, live: &Live) {

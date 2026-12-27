@@ -5,15 +5,19 @@ pub mod analysis;
 pub mod coaching;
 pub mod demo;
 pub mod guides;
+pub mod hotkey;
 pub mod lapfile;
 pub mod live;
 pub mod model;
+pub mod overlay;
 pub mod recorder;
 pub mod service;
+pub mod settings;
 pub mod setups;
 pub mod sims;
 pub mod stint;
 pub mod storage;
+pub mod turn;
 
 use std::path::PathBuf;
 

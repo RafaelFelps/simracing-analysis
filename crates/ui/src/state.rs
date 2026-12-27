@@ -1,20 +1,24 @@
 //! Estado do app, compartilhado por contexto entre as telas.
 
+use crate::scene::Look;
 use anyhow::Result;
 use dioxus::prelude::*;
 use sra_core::analysis::{Comparison, Corner, Grid, compare};
 use sra_core::coaching::Flow;
+use sra_core::hotkey::{self, Hotkey};
 use sra_core::model::*;
+use sra_core::overlay::{self, OverlayCfg};
 use sra_core::service::{self, Event, Live, Shared};
+use sra_core::settings::{Settings, new_setups};
 use sra_core::setups::{self, Roots, Setup};
 use sra_core::storage::Db;
-use std::collections::HashMap;
+use sra_core::turn::Turn;
 use std::ops::Deref;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
-use std::sync::{Arc, atomic::Ordering::Relaxed, mpsc};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, atomic::Ordering::Relaxed, mpsc};
+use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Route {
@@ -91,6 +95,7 @@ pub enum Act {
     Session(i64),
     Flow(usize),
     Setup(i64),
+    Demo,
 }
 
 #[derive(Clone, PartialEq)]
@@ -133,6 +138,15 @@ pub struct App {
     pub filter: Signal<Filter>,
     overlay: CopyValue<Option<Child>>,
     pub overlay_on: Signal<bool>,
+    /// Câmera da reprodução: vale para todas as curvas.
+    pub look: Signal<Look>,
+    /// As voltas que a cena 3D desenha.
+    pub shown: Signal<Option<Pair>>,
+    /// Esperando a nova combinação de teclas; o atalho antigo fica sem efeito.
+    pub capturing: Signal<bool>,
+    key: CopyValue<Arc<Mutex<Hotkey>>>,
+    /// Data dos executáveis ao abrir, para notar uma atualização com o app aberto.
+    built: CopyValue<[Option<SystemTime>; 2]>,
 }
 
 pub fn use_app() -> App {
@@ -164,7 +178,10 @@ pub fn provide(db: Db) -> App {
             cmp,
         }))
     });
-    let app = App {
+    let key = Arc::new(Mutex::new(OverlayCfg::load(&db).hotkey));
+    let (key_tx, keys) = mpsc::channel();
+    hotkey::listen(key.clone(), key_tx, || {});
+    let mut app = App {
         flows: Signal::new(db.flows().unwrap_or_default()),
         setups: Signal::new(db.setups().unwrap_or_default()),
         db: CopyValue::new(db),
@@ -182,13 +199,28 @@ pub fn provide(db: Db) -> App {
         filter: Signal::new(Filter::default()),
         overlay: CopyValue::new(None),
         overlay_on: Signal::new(false),
+        look: Signal::new(Look {
+            camera: "tras".into(),
+            zoom: 1.0,
+            pedals: false,
+            together: true,
+        }),
+        shown: Signal::new(None),
+        capturing: Signal::new(false),
+        key: CopyValue::new(key),
+        built: CopyValue::new(dates()),
     };
-    spawn(app.follow(rx));
+    // Um app fechado no meio da edição deixaria o overlay cobrindo a tela.
+    if app.overlay_cfg().moving && !overlay_taken() {
+        app.edit_cfg(|c| c.moving = false);
+    }
+    spawn(app.follow(rx, keys));
     provide_context(app)
 }
 
 impl App {
-    async fn follow(mut self, rx: mpsc::Receiver<Event>) {
+    async fn follow(mut self, rx: mpsc::Receiver<Event>, keys: mpsc::Receiver<()>) {
+        let mut turn = Turn::new(&sra_core::data_dir(), "atalho.lock");
         let mut version = self.db().version();
         let mut tick = 0u32;
         loop {
@@ -203,6 +235,9 @@ impl App {
                     Event::Error(s) => self.error(s),
                 }
             }
+            while keys.try_recv().is_ok() {
+                self.shortcut(&mut turn);
+            }
             let live = self.shared.read().snapshot();
             let game = (live.sim, live.frame.as_ref().is_some_and(|f| f.live));
             if *self.game.peek() != game {
@@ -212,7 +247,12 @@ impl App {
                 self.live.set(live);
             }
             tick += 1;
+            if tick.is_multiple_of(75) {
+                self.watch();
+            }
             if tick.is_multiple_of(15) {
+                // A troca também pode ser feita no painel do overlay.
+                *self.key.read().lock().unwrap_or_else(|e| e.into_inner()) = self.overlay_cfg().hotkey;
                 let v = self.db().version();
                 if v != version {
                     version = v;
@@ -227,6 +267,38 @@ impl App {
                     self.overlay_on.set(on);
                 }
             }
+        }
+    }
+
+    fn shortcut(&mut self, turn: &mut Turn) {
+        if *self.capturing.peek() {
+        } else if *self.overlay_on.peek() {
+            self.edit_cfg(|c| c.hidden = !c.hidden);
+        } else if !overlay_taken() && turn.mine() {
+            // Com o overlay de outro app ligado, quem atende é ele.
+            self.start_overlay();
+        }
+    }
+
+    /// Importa o que aparecer de novo na pasta vigiada.
+    fn watch(&mut self) {
+        let Some(dir) = self.settings().watch_dir else { return };
+        let found = new_setups(&self.db(), &dir, &self.roots());
+        let found = self.check(found).unwrap_or_default();
+        if !found.is_empty() {
+            self.import_setups(found, None);
+        }
+    }
+
+    /// Arquivos soltos na janela: voltas vão para o histórico e o resto, para os setups.
+    pub fn dropped(&mut self, files: Vec<PathBuf>) {
+        let (laps, others) = split(files);
+        if !laps.is_empty() {
+            self.import_laps(laps);
+        }
+        if !others.is_empty() {
+            self.import_setups(others, None);
+            self.route.set(Route::Setups);
         }
     }
 
@@ -398,6 +470,11 @@ impl App {
                 }
                 db.delete_setup(id)
             }
+            Act::Demo => db.delete_sim(Sim::Demo).and_then(|_| {
+                let mut f = db.flows()?;
+                f.retain(|f| f.sim != Sim::Demo);
+                db.save_flows(&f)
+            }),
         };
         self.check(r);
         self.reload();
@@ -455,33 +532,43 @@ impl App {
         }
     }
 
-    /// Pastas de setups, com as trocas feitas nas configurações do app atual.
+    pub fn settings(&self) -> Settings {
+        Settings::load(&self.db())
+    }
+
+    pub fn edit_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+        let mut s = self.settings();
+        change(&mut s);
+        self.check(s.save(&self.db()));
+    }
+
     pub fn roots(&self) -> Roots {
-        let mut roots = setups::detect_roots();
-        let saved: Option<serde_json::Value> = self.db().get("settings").ok().flatten();
-        let saved = saved.and_then(|v| serde_json::from_value::<HashMap<String, PathBuf>>(v["roots"].clone()).ok());
-        for (code, path) in saved.unwrap_or_default() {
-            if let Some(sim) = Sim::from_code(&code) {
-                roots.insert(sim, path);
-            }
-        }
-        roots
+        self.settings().all_roots()
     }
 
     pub fn import_setups(&mut self, paths: Vec<PathBuf>, hint: Option<Sim>) {
-        let (db, roots) = (self.db(), self.roots());
+        let (db, roots, auto) = (self.db(), self.roots(), self.settings().auto_install);
         for p in paths {
             let Some(found) = self.check(setups::import(&p, hint, &roots, &library())) else {
                 continue;
             };
             let n = found.len();
+            let mut installed = 0;
             for mut s in found {
+                if auto && s.missing().is_none() {
+                    installed += self.check(setups::install(&mut s, &roots)).is_some() as usize;
+                }
                 self.check(db.save_setup(&mut s));
             }
-            self.info(if n == 1 {
+            let done = if n == 1 {
                 "1 setup importado".into()
             } else {
                 format!("{n} setups importados")
+            };
+            self.info(match installed {
+                0 => done,
+                1 => format!("{done}, 1 instalado"),
+                k => format!("{done}, {k} instalados"),
             });
         }
         self.reload();
@@ -501,17 +588,14 @@ impl App {
         self.reload();
     }
 
-    /// A configuração do overlay pertence ao app atual: aqui ela é editada sem mudar o formato.
-    pub fn overlay_cfg(&self) -> serde_json::Value {
-        self.db().get("overlay").ok().flatten().unwrap_or_default()
+    /// O overlay também grava esta configuração, então ela é sempre lida do banco.
+    pub fn overlay_cfg(&self) -> OverlayCfg {
+        OverlayCfg::load(&self.db())
     }
 
-    pub fn set_overlay(&mut self, key: &str, v: serde_json::Value) {
+    pub fn edit_cfg(&mut self, change: impl FnOnce(&mut OverlayCfg)) {
         let mut c = self.overlay_cfg();
-        if c.is_null() {
-            c = serde_json::json!({});
-        }
-        c[key] = v;
+        change(&mut c);
         self.check(self.db().put("overlay", &c));
     }
 
@@ -525,17 +609,23 @@ impl App {
 
     /// Abre o modo de edição sobre a tela.
     pub fn edit_overlay(&mut self) {
-        self.set_overlay("moving", true.into());
+        self.edit_cfg(|c| c.moving = true);
         if !*self.overlay_on.peek() {
             self.start_overlay();
         }
     }
 
     fn start_overlay(&mut self) {
-        self.set_overlay("hidden", false.into());
+        if overlay_taken() {
+            return self.error("O overlay já foi ligado por outro app aberto.");
+        }
+        // O overlay sairia de outra versão, e as configurações não bateriam.
+        if *self.built.read() != dates() {
+            return self.error("O app foi atualizado. Feche e abra de novo para usar o overlay.");
+        }
+        self.edit_cfg(|c| c.hidden = false);
         // O overlay continua sendo o do app atual, que fica na mesma pasta.
-        let exe = std::env::current_exe().map(|p| p.with_file_name("simracing-analysis.exe"));
-        let Some(exe) = exe.ok().filter(|p: &PathBuf| Path::exists(p)) else {
+        let Some(exe) = overlay_exe().filter(|p| p.exists()) else {
             return self.error("Não achei o simracing-analysis.exe nesta pasta. O overlay faz parte dele.");
         };
         let mut c = Command::new(exe);
@@ -556,10 +646,42 @@ impl App {
             let _ = c.wait();
         }
         self.overlay_on.set(false);
-        self.set_overlay("moving", false.into());
+        self.edit_cfg(|c| c.moving = false);
     }
+}
+
+fn overlay_taken() -> bool {
+    Turn::taken(&sra_core::data_dir(), overlay::LOCK)
+}
+
+fn overlay_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.with_file_name("simracing-analysis.exe"))
+}
+
+fn dates() -> [Option<SystemTime>; 2] {
+    let date = |p: Option<PathBuf>| std::fs::metadata(p?).ok()?.modified().ok();
+    [date(std::env::current_exe().ok()), date(overlay_exe())]
+}
+
+/// (voltas, outros)
+fn split(files: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    files
+        .into_iter()
+        .partition(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("srlap")))
 }
 
 fn library() -> PathBuf {
     sra_core::data_dir().join("setups")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropped_laps_are_told_from_setups() {
+        let (laps, others) = split(["a.srlap", "b.SRLAP", "c.svm", "pasta"].map(PathBuf::from).into());
+        assert_eq!((laps.len(), others.len()), (2, 2));
+    }
 }

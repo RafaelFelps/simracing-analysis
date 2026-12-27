@@ -4,9 +4,12 @@
 
 mod charts;
 mod maps;
+mod scene;
 mod state;
 mod ui;
 mod views;
+
+use scene::SCRIPT;
 
 use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, tao::window::Icon};
 
@@ -25,7 +28,7 @@ fn main() {
             .with_focused(false);
     }
     let html = format!(
-        r#"<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>{TITLE}</title><style>{CSS}</style></head><body><div id="main"></div></body></html>"#
+        r#"<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>{TITLE}</title><style>{CSS}</style></head><body><div id="main"></div><script>{SCRIPT}</script></body></html>"#
     );
     let mut config = Config::new()
         .with_window(window)

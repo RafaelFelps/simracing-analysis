@@ -1,6 +1,6 @@
 use super::*;
 use icons::{FolderOpen, Trash2, Upload};
-use sra_core::setups::{Setup, guess_track};
+use sra_core::setups::{Setup, guess_track, known_tracks};
 
 #[component]
 pub fn View() -> Element {
@@ -59,7 +59,7 @@ pub fn View() -> Element {
                 }
             }
             if empty {
-                Empty { title: "Sua biblioteca está vazia", hint: "Importe os setups que você baixou do Hymo, do Track Titan ou de outros pilotos." }
+                Empty { title: "Sua biblioteca está vazia", hint: "Arraste setups ou zips para esta janela, ou ligue a pasta vigiada em Configurações." }
             } else {
                 div { class: "flex gap-3",
                     div { class: "w-56", Select { value: sim(), options: games, on_change: move |v| sim.set(v) } }
@@ -129,6 +129,9 @@ pub fn View() -> Element {
                     Input { value: car.clone(), placeholder: "Carro", on_change: move |v| if let Some(e) = edit.write().as_mut() { e.1 = v } }
                     Input { value: track.clone(), placeholder: "Pista", on_change: move |v| if let Some(e) = edit.write().as_mut() { e.2 = v } }
                 }
+                if let Some(s) = app.setups.peek().iter().find(|s| s.id == id) {
+                    Known { sim: s.sim, value: track.clone(), on_pick: move |v| if let Some(e) = edit.write().as_mut() { e.2 = v } }
+                }
                 div { class: "flex justify-end",
                     Button {
                         onclick: move |_| {
@@ -145,4 +148,20 @@ pub fn View() -> Element {
             }
         }
     }
+}
+
+/// As pistas que o jogo já conhece, para não errar o nome da pasta.
+#[component]
+fn Known(sim: Sim, value: String, on_pick: EventHandler<String>) -> Element {
+    let app = use_app();
+    let known = use_hook(|| known_tracks(sim, &app.roots()));
+    if known.is_empty() {
+        return rsx! {};
+    }
+    let first = (String::new(), "Escolher uma pista do jogo".to_string());
+    let options: Vec<_> = std::iter::once(first)
+        .chain(known.iter().map(|k| (k.clone(), k.clone())))
+        .collect();
+    let value = if known.contains(&value) { value } else { String::new() };
+    rsx! { Select { value, options, on_change: move |v| on_pick.call(v) } }
 }

@@ -4,7 +4,8 @@ use super::session::Header;
 use super::*;
 use crate::charts::Charts;
 use crate::maps::{CircuitMap, LineMap};
-use icons::{ChevronLeft, ChevronRight, Pause, Play};
+use crate::scene::Scene;
+use icons::{ChevronLeft, ChevronRight, Minus, Pause, Play, Plus};
 use sra_core::analysis::{Grid, TimeKiller};
 use std::time::{Duration, Instant};
 
@@ -35,18 +36,20 @@ pub fn View(index: Option<usize>) -> Element {
         div { class: "flex flex-col gap-5",
             Header { pair: p.clone(), crumbs, here: name.clone() }
             // Outra curva ou outro par de voltas recomeça do início do trecho.
-            Analysis { key: "{p.mine.id}-{p.reference.id}-{index:?}", pair: p.clone(), index,
-                Card { class: "gap-3 py-5",
-                    CardContent { class: "flex flex-col gap-3 px-5",
-                        div { class: "flex items-center justify-between",
-                            Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Curva anterior", disabled: n == 0, onclick: move |_| prev(n - 1), ChevronLeft { class: "size-4" } }
-                            div { class: "text-center",
-                                p { class: "font-semibold", "{name}" }
-                                Gap { d: loss, class: "text-sm font-medium" }
+            for p in [p.clone()] {
+                Analysis { key: "{p.mine.id}-{p.reference.id}-{index:?}", pair: p.clone(), index,
+                    Card { class: "gap-3 py-5",
+                        CardContent { class: "flex flex-col gap-3 px-5",
+                            div { class: "flex items-center justify-between",
+                                Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Curva anterior", disabled: n == 0, onclick: move |_| prev(n - 1), ChevronLeft { class: "size-4" } }
+                                div { class: "text-center",
+                                    p { class: "font-semibold", "{name}" }
+                                    Gap { d: loss, class: "text-sm font-medium" }
+                                }
+                                Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Próxima curva", disabled: n == 0, onclick: move |_| next(1), ChevronRight { class: "size-4" } }
                             }
-                            Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Próxima curva", disabled: n == 0, onclick: move |_| next(1), ChevronRight { class: "size-4" } }
+                            CircuitMap { track: p.track.clone(), selected: index, h: 250.0, on_pick: move |i| app.route.set(Route::Corner(Some(i))) }
                         }
-                        CircuitMap { track: p.track.clone(), selected: index, h: 250.0, on_pick: move |i| app.route.set(Route::Corner(Some(i))) }
                     }
                 }
             }
@@ -81,11 +84,11 @@ fn Analysis(pair: Pair, index: Option<usize>, children: Element) -> Element {
                 Card {
                     CardHeader {
                         CardTitle { "Telemetria" }
-                        CardDescription {
+                        CardDescription { class: "pr-40",
                             if focus.is_some() {
-                                "Passe o mouse para mover os carros. A faixa vermelha é onde se perde mais."
+                                "Passe o mouse para mover os carros e arraste para ampliar. A faixa vermelha é onde se perde mais."
                             } else {
-                                "Passe o mouse para mover os carros."
+                                "Passe o mouse para mover os carros e arraste para ampliar."
                             }
                         }
                     }
@@ -103,11 +106,14 @@ fn Replay(pair: Pair, span: (f32, f32), cursor: Signal<f32>, whole: bool) -> Ele
     let mut playing = use_signal(|| false);
     let mut speed = use_signal(|| "1".to_string());
     let p = pair.clone();
-    // Os dois entram juntos no trecho; daí em diante cada um anda no próprio tempo.
+    let mut look = use_app().look;
+    // Por tempo, os dois entram juntos no trecho e daí em diante cada um anda no seu.
     let ghost = use_memo(move || {
+        if look.read().together {
+            return cursor();
+        }
         let (m, r) = (&p.cmp.mine, &p.cmp.reference);
         r.dist_at(r.time_at(span.0) + m.time_at(cursor()) - m.time_at(span.0))
-            .min(span.1)
     });
     let p = pair.clone();
     use_future(move || {
@@ -148,14 +154,60 @@ fn Replay(pair: Pair, span: (f32, f32), cursor: Signal<f32>, whole: bool) -> Ele
         playing.toggle();
     };
     let speeds = ["0.25", "0.5", "1"].map(|s| (s.to_string(), format!("{s}x"))).to_vec();
+    let cameras = [
+        ("tras", "Perseguição"),
+        ("cima", "De cima"),
+        ("onboard", "Onboard"),
+        ("traçado", "Traçado"),
+    ];
+    let syncs = [("ponto", "Mesmo ponto"), ("instante", "Mesmo instante")];
+    let own = |v: &[(&str, &str)]| {
+        v.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect::<Vec<_>>()
+    };
+    let l = look();
+    let flat = l.camera == "traçado";
+    let (near_zoom, far_zoom) = ((l.zoom * 1.25).min(4.0), (l.zoom * 0.8).max(0.4));
+    let has_pos = pair.cmp.mine.has_pos() && pair.cmp.reference.has_pos();
+    let rate = if playing() { speed().parse().unwrap_or(1.0) } else { 0.0 };
     rsx! {
         Card {
-            CardContent { class: "flex flex-col gap-4",
-                div { class: "grid grid-cols-[1fr_15rem] gap-5",
-                    LineMap { pair: pair.clone(), span: near(), cursor, ghost, h: 270.0 }
-                    div { class: "flex flex-col gap-3",
-                        Dash { pair: pair.clone(), mine: true, at: cursor }
-                        Dash { pair: pair.clone(), mine: false, at: ghost }
+            CardContent { class: "@container flex flex-col gap-4",
+                div { class: "flex flex-wrap items-center gap-3",
+                    Tabs { value: l.camera.clone(), items: own(&cameras), on_change: move |v| look.write().camera = v }
+                    div { class: "w-40", title: "No mesmo ponto compara a linha; no mesmo instante mostra quem abre vantagem",
+                        Select { value: if l.together { "ponto".to_string() } else { "instante".to_string() }, options: own(&syncs), on_change: move |v| look.write().together = v == "ponto" }
+                    }
+                    if !l.together {
+                        Ahead { cursor, ghost }
+                    }
+                    if !flat {
+                        label { class: "flex items-center gap-2 text-sm", title: "Verde acelera, vermelho freia, cinza alivia",
+                            Switch { checked: l.pedals, label: "Pedais na linha", on_change: move |v| look.write().pedals = v }
+                            "Pedais na linha"
+                        }
+                        div { class: "ml-auto flex gap-1",
+                            Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Afastar", onclick: move |_| look.write().zoom = far_zoom, Minus { class: "size-4" } }
+                            Button { variant: ButtonVariant::Outline, size: ButtonSize::IconSm, aria_label: "Aproximar", onclick: move |_| look.write().zoom = near_zoom, Plus { class: "size-4" } }
+                        }
+                    }
+                }
+                div { class: "grid gap-5 @xl:grid-cols-[minmax(0,1fr)_15rem]",
+                    if flat {
+                        LineMap { pair: pair.clone(), span: near(), cursor, ghost, h: 360.0 }
+                    } else if has_pos {
+                        div { class: "h-[360px] overflow-hidden rounded-lg bg-muted/50",
+                            Scene { pair: pair.clone(), span, cursor, rate, look: l.clone() }
+                        }
+                    } else {
+                        div { class: "flex h-[360px] items-center justify-center rounded-lg bg-muted/50 px-6 text-center text-sm text-muted-foreground",
+                            "O 3D precisa da posição do carro, que este jogo não informou."
+                        }
+                    }
+                    div { class: "grid grid-cols-2 gap-3 @xl:flex @xl:flex-col",
+                        Dash { pair: pair.clone(), name: "Você", mine: true, at: cursor }
+                        Dash { pair: pair.clone(), name: "Referência", mine: false, at: ghost }
                     }
                 }
                 div { class: "flex items-center gap-4",
@@ -182,16 +234,20 @@ fn Seek(cursor: Signal<f32>, span: (f32, f32)) -> Element {
     }
 }
 
+/// Quanto a referência está à frente no mesmo instante.
+#[component]
+fn Ahead(cursor: ReadSignal<f32>, ghost: ReadSignal<f32>) -> Element {
+    let m = ghost() - cursor();
+    let side = if m >= 0.0 { "à frente" } else { "atrás" };
+    rsx! { span { class: "text-sm tabular-nums text-muted-foreground", "Referência {m.abs():.0} m {side}" } }
+}
+
 /// Velocidade, marcha e pedais de um carro no ponto `at`.
 #[component]
-fn Dash(pair: Pair, mine: bool, at: ReadSignal<f32>) -> Element {
+fn Dash(pair: Pair, name: &'static str, mine: bool, at: ReadSignal<f32>) -> Element {
     let g: &Grid = if mine { &pair.cmp.mine } else { &pair.cmp.reference };
     let i = g.idx(at());
-    let (dot, name) = if mine {
-        ("bg-mine", "Você")
-    } else {
-        ("bg-reference", "Referência no mesmo instante")
-    };
+    let dot = if mine { "bg-mine" } else { "bg-reference" };
     let pedals = g.has_pedals();
     rsx! {
         div { class: "flex flex-1 flex-col justify-between gap-2 rounded-lg bg-muted/50 px-4 py-3",

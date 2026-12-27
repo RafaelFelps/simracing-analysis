@@ -1,6 +1,7 @@
 //! Gráficos em SVG, todos no mesmo cursor de distância.
 
 use crate::state::Pair;
+use crate::ui::*;
 use dioxus::prelude::*;
 use sra_core::analysis::Grid;
 use sra_core::model::*;
@@ -81,18 +82,31 @@ impl Kind {
 
 const LEFT: f64 = 44.0;
 
-/// Os gráficos de um trecho. `focus` marca onde se perde mais tempo.
+/// Os gráficos de um trecho. `focus` marca onde se perde mais tempo. Arrastar amplia uma parte.
 #[component]
 pub fn Charts(pair: Pair, span: (f32, f32), focus: Option<(f32, f32)>, cursor: Signal<f32>) -> Element {
     let (w, measure) = use_width(700.0);
+    let mut zoom = use_signal(|| None::<(f32, f32)>);
+    let drag = use_signal(|| None::<f32>);
+    let base = span.0;
+    let span = zoom().unwrap_or(span);
     let pedals = pair.cmp.reference.has_pedals();
     let kinds = Kind::ALL
         .into_iter()
         .filter(move |k| pedals || matches!(k, Kind::Delta | Kind::Speed));
     rsx! {
-        div { class: "flex flex-col gap-5", onresize: measure,
+        div { class: "relative flex flex-col gap-5", onresize: measure,
+            if zoom().is_some() {
+                Button {
+                    variant: ButtonVariant::Outline,
+                    size: ButtonSize::Sm,
+                    class: "absolute -top-14 right-0",
+                    onclick: move |_| zoom.set(None),
+                    "Ver o trecho todo"
+                }
+            }
             for k in kinds {
-                Chart { key: "{k.label().0}", pair: pair.clone(), kind: k, span, focus, cursor, w: w() }
+                Chart { key: "{k.label().0}", pair: pair.clone(), kind: k, span, base, focus, cursor, zoom, drag, w: w() }
             }
             if !pedals {
                 p { class: "text-sm text-muted-foreground",
@@ -104,27 +118,54 @@ pub fn Charts(pair: Pair, span: (f32, f32), focus: Option<(f32, f32)>, cursor: S
 }
 
 #[component]
-fn Chart(pair: Pair, kind: Kind, span: (f32, f32), focus: Option<(f32, f32)>, cursor: Signal<f32>, w: f64) -> Element {
-    let mut cursor = cursor;
+fn Chart(
+    pair: Pair,
+    kind: Kind,
+    span: (f32, f32),
+    base: f32,
+    focus: Option<(f32, f32)>,
+    cursor: Signal<f32>,
+    zoom: Signal<Option<(f32, f32)>>,
+    drag: Signal<Option<f32>>,
+    w: f64,
+) -> Element {
+    let (mut cursor, mut zoom, mut drag) = (cursor, zoom, drag);
     let (title, unit, h) = kind.label();
     let plot = (w - LEFT).max(50.0);
+    let at = move |e: &Event<MouseData>| {
+        let x = (e.element_coordinates().x / plot).clamp(0.0, 1.0) as f32;
+        span.0 + x * (span.1 - span.0)
+    };
+    let mut finish = move || {
+        if let Some(from) = drag.write().take() {
+            let to = *cursor.peek();
+            // Menos que isso é um clique, não uma seleção.
+            if (to - from).abs() > ((span.1 - span.0) * 0.02).max(10.0) {
+                zoom.set(Some((from.min(to), from.max(to))));
+            }
+        }
+    };
     rsx! {
         div { "data-chart": "{title}",
             div { class: "mb-1.5 flex items-baseline gap-2 text-sm",
                 span { class: "font-medium", "{title}" }
                 span { class: "text-xs text-muted-foreground", "{unit}" }
-                Readout { pair: pair.clone(), kind, base: span.0, cursor }
+                Readout { pair: pair.clone(), kind, base, cursor }
             }
             div { class: "relative", style: "height:{h}px",
-                Lines { pair, kind, span, focus, w, h }
+                Lines { pair, kind, span, base, focus, w, h }
                 div {
-                    class: "absolute inset-y-0 right-0 cursor-crosshair overflow-hidden",
+                    class: "absolute inset-y-0 right-0 cursor-crosshair overflow-hidden select-none",
                     style: "left:{LEFT}px",
-                    onmousemove: move |e| {
-                        let x = (e.element_coordinates().x / plot).clamp(0.0, 1.0) as f32;
-                        cursor.set(span.0 + x * (span.1 - span.0));
+                    onmousemove: move |e| cursor.set(at(&e)),
+                    onmousedown: move |e| {
+                        cursor.set(at(&e));
+                        drag.set(Some(at(&e)));
                     },
-                    Line { cursor, span }
+                    onmouseup: move |_| finish(),
+                    onmouseleave: move |_| finish(),
+                    ondoubleclick: move |_| zoom.set(None),
+                    Line { cursor, drag, span }
                 }
             }
         }
@@ -133,9 +174,13 @@ fn Chart(pair: Pair, kind: Kind, span: (f32, f32), focus: Option<(f32, f32)>, cu
 
 /// Linha vertical do cursor: separada para o resto do gráfico não ser refeito.
 #[component]
-fn Line(cursor: Signal<f32>, span: (f32, f32)) -> Element {
-    let x = (cursor() - span.0) / (span.1 - span.0).max(1.0) * 100.0;
+fn Line(cursor: Signal<f32>, drag: Signal<Option<f32>>, span: (f32, f32)) -> Element {
+    let at = |d: f32| (d - span.0) / (span.1 - span.0).max(1.0) * 100.0;
+    let x = at(cursor());
     rsx! {
+        if let Some(from) = drag().map(at) {
+            div { class: "pointer-events-none absolute inset-y-0 bg-foreground/15", style: "left:{from.min(x):.2}%;width:{(from - x).abs():.2}%" }
+        }
         div { class: "pointer-events-none absolute inset-y-0 w-px bg-foreground/70", style: "left:{x:.2}%" }
     }
 }
@@ -175,11 +220,11 @@ pub fn ticks(lo: f32, hi: f32, max: usize) -> Vec<f32> {
 }
 
 #[component]
-fn Lines(pair: Pair, kind: Kind, span: (f32, f32), focus: Option<(f32, f32)>, w: f64, h: f64) -> Element {
+fn Lines(pair: Pair, kind: Kind, span: (f32, f32), base: f32, focus: Option<(f32, f32)>, w: f64, h: f64) -> Element {
     let c = &pair.cmp;
     let r = &c.reference;
     let (a, b) = (r.idx(span.0), r.idx(span.1).max(r.idx(span.0) + 1));
-    let base = c.delta[a];
+    let base = c.delta[r.idx(base)];
     let mine = |i: usize| match kind {
         Kind::Delta => c.delta[i] - base,
         k => k.at(&c.mine, i),
@@ -212,7 +257,7 @@ fn Lines(pair: Pair, kind: Kind, span: (f32, f32), focus: Option<(f32, f32)>, w:
     let corners = c.corners.iter().filter(|k| k.seg.0 > a && k.seg.0 < b);
     rsx! {
         svg { class: "absolute inset-0 overflow-visible", width: "{w}", height: "{h}",
-            if let Some((p, q)) = focus {
+            if let Some((p, q)) = focus.map(|(p, q)| (p.max(span.0), q.min(span.1))).filter(|(p, q)| p < q) {
                 rect { x: "{x(p):.1}", y: "0", width: "{(x(q) - x(p)).max(1.0):.1}", height: "{h}", fill: "var(--destructive)", opacity: "0.12" }
             }
             for v in marks {

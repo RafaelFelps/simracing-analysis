@@ -7,6 +7,7 @@ mod sessions;
 mod settings;
 mod setups;
 
+use dioxus::html::HasFileData;
 pub use dioxus::prelude::*;
 pub use sra_core::model::*;
 
@@ -132,8 +133,15 @@ pub fn Root() -> Element {
 fn Shell() -> Element {
     let mut app = use_app();
     let route = app.route;
+    crate::scene::use_scene_files(app);
     rsx! {
-        div { class: "flex h-full",
+        div {
+            class: "flex h-full",
+            ondragover: |e| e.prevent_default(),
+            ondrop: move |e| {
+                e.prevent_default();
+                app.dropped(e.files().iter().map(|f| f.path()).collect());
+            },
             Sidebar {}
             // Cada tela começa do topo: a chave recria a área de rolagem. Ela só vale dentro de uma lista.
             for r in [route()] {

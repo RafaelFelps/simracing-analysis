@@ -63,7 +63,9 @@ pub fn View() -> Element {
                         }
                     }
                 }
-                Detail { key: "{g.id}", id: g.id }
+                for id in [g.id] {
+                    Detail { key: "{id}", id }
+                }
             }
         }
     }

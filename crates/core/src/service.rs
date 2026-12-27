@@ -4,6 +4,7 @@ use crate::model::*;
 use crate::recorder::Recorder;
 use crate::sims::{self, Reader};
 use crate::storage::Db;
+use crate::turn::Turn;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -57,7 +58,7 @@ fn run(shared: &Shared, events: Option<Sender<Event>>) {
             None
         }
     });
-    let mut turn = Turn::new(&crate::data_dir());
+    let mut turn = Turn::new(&crate::data_dir(), "gravando.lock");
     let mut active: Option<(Sim, Box<dyn Reader>, Recorder, Instant)> = None;
     // Gravação de um jogo que parou de publicar: pausa, menu ou fechado.
     let mut paused: Option<(Sim, Recorder, Instant)> = None;
@@ -117,27 +118,6 @@ fn run(shared: &Shared, events: Option<Sender<Event>>) {
     }
 }
 
-/// Com dois apps abertos na mesma pasta de dados, só um grava. O outro assume se ele fechar.
-struct Turn {
-    lock: std::io::Result<std::fs::File>,
-    owner: bool,
-}
-
-impl Turn {
-    fn new(dir: &std::path::Path) -> Self {
-        Turn {
-            lock: std::fs::File::create(dir.join("gravando.lock")),
-            owner: false,
-        }
-    }
-
-    fn mine(&mut self) -> bool {
-        // Sem conseguir criar o arquivo, melhor gravar em dobro que não gravar.
-        self.owner = self.owner || self.lock.as_ref().map_or(true, |f| f.try_lock().is_ok());
-        self.owner
-    }
-}
-
 /// Um mapeamento aberto não basta: exige um frame, para não prender em um jogo parado.
 fn find(demo: bool) -> Option<(Sim, Box<dyn Reader>)> {
     if demo {
@@ -173,23 +153,5 @@ fn advance_flows(db: &Db, lap: &Lap, send: &impl Fn(Event)) {
     }
     if changed && let Err(e) = db.save_flows(&flows) {
         send(Event::Error(format!("Falha ao salvar o coaching: {e:#}")));
-    }
-}
-
-#[cfg(test)]
-mod turn {
-    use super::Turn;
-
-    #[test]
-    fn only_one_app_records_at_a_time() {
-        let dir = std::env::temp_dir().join(format!("sra-turno-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (mut a, mut b) = (Turn::new(&dir), Turn::new(&dir));
-        assert!(a.mine() && a.mine());
-        assert!(!b.mine());
-        drop(a);
-        assert!(b.mine());
-        drop(b);
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

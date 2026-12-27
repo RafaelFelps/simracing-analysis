@@ -4,15 +4,15 @@ use crate::theme::*;
 use crate::views::{self, guide::GuideView, pov::Pov, sessions::ListView, setups::SetupsView};
 use anyhow::Result;
 use eframe::egui::{self, *};
-use serde::{Deserialize, Serialize};
 use sra_core::analysis::{Comparison, Grid as LapGrid, Summary, compare, summarize};
 use sra_core::coaching::Flow;
 use sra_core::live::LiveRef;
 use sra_core::model::*;
 use sra_core::service::{self, Event, Shared};
-use sra_core::setups::{self, Roots};
+use sra_core::settings::Settings;
+use sra_core::setups::Roots;
 use sra_core::storage::Db;
-use std::collections::HashMap;
+use sra_core::turn::Turn;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, atomic::Ordering::Relaxed, mpsc};
@@ -52,14 +52,6 @@ const MENU: [(View, &str); 6] = [
     (View::Setups, "Setups"),
     (View::Config, "Configurações"),
 ];
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Settings {
-    pub roots: HashMap<String, PathBuf>,
-    pub watch_dir: Option<PathBuf>,
-    pub auto_install: bool,
-}
 
 /// Par de voltas carregado, compartilhado pelas páginas da sessão e da curva.
 pub struct Pair {
@@ -112,6 +104,7 @@ pub struct App {
     overlay: Option<Child>,
     want_key: Arc<Mutex<Hotkey>>,
     keys: mpsc::Receiver<()>,
+    key_turn: Turn,
     next_key: Instant,
     /// Data do executável ao abrir, para notar uma atualização com o app aberto.
     built: Option<SystemTime>,
@@ -130,7 +123,7 @@ struct Shots {
 impl App {
     pub fn new(ctx: &Context, shots: Option<PathBuf>) -> Result<App> {
         let db = Db::open_default()?;
-        let settings: Settings = db.get("settings")?.unwrap_or_default();
+        let settings = Settings::load(&db);
         let shared = Arc::new(Shared::default());
         let (tx, rx) = mpsc::channel();
         shared.demo.store(shots.is_some(), Relaxed);
@@ -169,6 +162,7 @@ impl App {
             overlay: None,
             want_key,
             keys,
+            key_turn: Turn::new(&sra_core::data_dir(), "atalho.lock"),
             next_key: Instant::now(),
             built: exe_date(),
             confirm: None,
@@ -204,16 +198,11 @@ impl App {
     }
 
     pub fn refresh_roots(&mut self) {
-        self.roots = setups::detect_roots();
-        for (code, path) in &self.settings.roots {
-            if let Some(sim) = Sim::from_code(code) {
-                self.roots.insert(sim, path.clone());
-            }
-        }
+        self.roots = self.settings.all_roots();
     }
 
     pub fn save_settings(&mut self) {
-        let r = self.db.put("settings", &self.settings);
+        let r = self.settings.save(&self.db);
         self.check(r);
     }
 
@@ -238,11 +227,13 @@ impl App {
             *self.want_key.lock().unwrap_or_else(|e| e.into_inner()) = new;
         }
         while self.keys.try_recv().is_ok() {
+            let other = Turn::taken(&sra_core::data_dir(), sra_core::overlay::LOCK);
             if self.overlay_on() {
                 let mut c = OverlayCfg::load(&self.db);
                 c.hidden = !c.hidden;
                 self.save_overlay_cfg(&c);
-            } else {
+            } else if !other && self.key_turn.mine() {
+                // Com o overlay de outro app ligado, quem atende é ele.
                 self.toggle_overlay();
             }
         }
@@ -511,6 +502,9 @@ impl App {
         if self.overlay_on() {
             self.stop_overlay();
             return;
+        }
+        if Turn::taken(&sra_core::data_dir(), sra_core::overlay::LOCK) {
+            return self.error("O overlay já foi ligado por outro app aberto.");
         }
         // O overlay sairia de outra versão do app, e as configurações não bateriam.
         if self.built != exe_date() {
@@ -1028,7 +1022,7 @@ mod tests {
     struct Img(usize, Vec<Color32>);
 
     #[derive(Default)]
-    struct Atlas(HashMap<TextureId, Img>);
+    struct Atlas(std::collections::HashMap<TextureId, Img>);
 
     impl Atlas {
         /// Os quadros de aquecimento só acomodam o layout; não vale a pena pintá-los.
