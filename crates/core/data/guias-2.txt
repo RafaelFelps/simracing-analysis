@@ -245,8 +245,8 @@
 > Reta de quase 1 km e uma última curva longuíssima. O vento atrapalha as freadas.
 1|Curva 1|D|média|3ª||Freada forte no fim da reta.
 2|Curva 2|D|média|3ª||Descida. Emenda com a anterior.
-3|Lamy|E|lenta|2ª||Hairpin em descida.
-4|Curva 4|D|média|2ª||Saída para a reta de trás.
+3|Lamy|D|lenta|2ª||Hairpin em descida.
+4|Curva 4|E|média|2ª||Saída para a reta de trás.
 6|Parabolica interior|E|média|2ª-3ª||Freada no fim da reta de trás, ponto de ultrapassagem.
 9|Chicane|E-D|lenta|1ª||A mais lenta, em subida. Tração difícil.
 10|Esses|E-D|rápida|3ª-4ª||Ritmo até a última.
@@ -257,7 +257,7 @@
 1|Curva 1|E|média|3ª||Queda cega logo depois da reta.
 2|Curva 2|D|rápida|||Acelerando na descida.
 3|Curva 3|E|média|3ª||
-5|Curva 5|D|média|2ª-3ª||Prepara a 6.
+5|Curva 5|E|média|2ª-3ª||Prepara a 6.
 7|Curva 7|D|média|2ª-3ª||Saída para a sequência rápida.
 8|Curva 8|E|rápida|4ª-5ª||Quatro ápices: uma virada só, volante quieto e pé constante.
 9|Chicane 9-10|E-D|média|2ª-3ª||Saída para a reta de trás.
@@ -309,7 +309,7 @@
 8|Mansfield|E|média|2ª||Freada em descida.
 9|The Mountain|E-D|lenta|2ª||Salto na subida: volante reto ao decolar.
 11|Hall Bends|E-D|média|2ª||Ritmo entre as árvores.
-13|Hairpin|E|lenta|1ª||Paciência.
+13|Hairpin|D|lenta|1ª||Paciência.
 14|Barn|D|média|2ª||Saída para a reta.
 
 # ascurra | Ascurra | ascurra | AMS2 ||||

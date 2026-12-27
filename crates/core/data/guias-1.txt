@@ -88,7 +88,7 @@
 3|Lagos|D|lenta|2ª||Prepare pela esquerda. Ápice tardio para a subida.
 4|Curva 4|E|rápida|||Pé embaixo sobre a crista.
 5|Torre VIP|E|lenta|2ª||Freada forte no fim da reta curta, com a dianteira leve. Bom ponto de ultrapassagem.
-7|Curva 7|E|média|||Posicione cedo: a próxima é cega.
+7|Curva 7|D|média|||Posicione cedo: a próxima é cega.
 8|Samsung|D|média|3ª||Crista antes do ápice. Vire por referência, não pelo que vê.
 9|Craig Jones|E|rápida|||O carro fica leve no topo. Volante reto ao passar por ele.
 10|Portimão|D|média|3ª||Direita dupla: segure o carro por dentro até o segundo ápice.
@@ -105,7 +105,7 @@
 10|Cunningham|D|lenta|2ª||Curva de 90 graus. Use a zebra de saída.
 13|Tower||lenta|2ª||Prepara a sequência rápida: melhor sair bem do que entrar forte.
 14|Bishop||rápida|||Quase de pé embaixo, com o carro já equilibrado para a próxima.
-15|Le Mans|E|média|3ª||Freie reto antes da curva: a 16 vem logo depois e abre a reta.
+15|Le Mans|D|média|3ª||Freie reto antes da curva: a 16 vem logo depois e abre a reta.
 16|Curva 16|D|média|3ª||Saída para a reta Ulmann. Sacrifique a 15 por ela.
 17|Sunset Bend|D|rápida|3ª-4ª||Longa, larga e a mais ondulada da pista. Uma entrada, paciência e acelerador só com o carro assentado.
 

@@ -17,6 +17,18 @@ pub struct TrackGuide {
     pub summary: &'static str,
     /// Vazio nas pistas que ainda não têm guia curva a curva.
     pub corners: Vec<GuideCorner>,
+    pub map: Option<GuideMap>,
+}
+
+/// Traçado aberto da pista, em metros, com o norte para cima (y cresce para baixo).
+pub struct GuideMap {
+    pub points: Vec<[f32; 2]>,
+    /// Onde fica cada curva de `corners`; `None` quando a posição é incerta.
+    pub marks: Vec<Option<[f32; 2]>>,
+    /// O primeiro ponto é a linha de chegada.
+    pub starts_at_line: bool,
+    pub credit: &'static str,
+    pub note: &'static str,
 }
 
 pub struct GuideCorner {
@@ -48,6 +60,12 @@ pub fn all() -> &'static [TrackGuide] {
                 }
             }
         }
+        for line in include_str!("../data/mapas.txt").lines() {
+            let id = line.split('|').next();
+            if let Some(g) = out.iter_mut().find(|g| Some(g.id) == id) {
+                g.map = Some(map(line));
+            }
+        }
         out.sort_by_key(|g| crate::setups::norm(g.name));
         out
     })
@@ -74,6 +92,27 @@ fn header(line: &'static str) -> TrackGuide {
         checked: !sources.is_empty() && !sources.starts_with('~'),
         summary: "",
         corners: Vec::new(),
+        map: None,
+    }
+}
+
+fn map(line: &'static str) -> GuideMap {
+    let f: Vec<&'static str> = line.split('|').collect();
+    let point = |s: &str| {
+        let (x, y) = s.split_once(' ')?;
+        Some([x.parse().ok()?, y.parse().ok()?])
+    };
+    let f1 = f[1] == "F1";
+    GuideMap {
+        points: f[2].split(',').filter_map(point).collect(),
+        marks: f[3].split(',').filter(|s| !s.is_empty()).map(point).collect(),
+        starts_at_line: f1,
+        credit: if f1 {
+            "f1-circuits, Tomislav Bacinger (licença MIT)"
+        } else {
+            "© colaboradores do OpenStreetMap (licença ODbL)"
+        },
+        note: f[4],
     }
 }
 
@@ -129,6 +168,30 @@ mod tests {
                     c.name
                 );
                 assert!(!c.name.is_empty() && c.number.parse::<u32>().is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn maps_match_their_guides() {
+        let dist = |a: &[f32; 2], b: &[f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        assert_eq!(all().iter().filter(|g| g.map.is_some()).count(), 47);
+        for g in all() {
+            let Some(m) = &g.map else { continue };
+            assert_eq!(m.marks.len(), g.corners.len(), "{}", g.name);
+            let n = m.points.len();
+            let len: f32 = (0..n).map(|i| dist(&m.points[i], &m.points[(i + 1) % n])).sum();
+            if let Some(km) = g.km {
+                let off = (len / 1000.0 / km - 1.0).abs();
+                assert!(off < 0.045, "{} {len}", g.name);
+            }
+            // Pela fórmula da área: com y para baixo, positivo é sentido horário.
+            let area: f32 = (0..n)
+                .map(|i| (m.points[i], m.points[(i + 1) % n]))
+                .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+                .sum();
+            if g.turns.is_some() && g.id != "suzuka" {
+                assert_eq!(area > 0.0, g.clockwise, "{}", g.name);
             }
         }
     }

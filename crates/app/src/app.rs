@@ -959,6 +959,10 @@ mod tests {
         app.guides.open = Some("goiania");
         app.guides.mine = false;
         shot(&mut app, "guia-vazio");
+        for id in ["lemans", "indianapolis", "nordschleife", "longbeach"] {
+            app.guides.open = Some(id);
+            shot(&mut app, &format!("guia-{id}"));
+        }
         app.shared.stop.store(true, Relaxed);
     }
 
