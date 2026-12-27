@@ -134,6 +134,10 @@ fn corner(line: &'static str) -> GuideCorner {
 /// Nordschleife não cair no guia do circuito GP.
 pub fn find(track: &str, layout: &str) -> Option<&'static TrackGuide> {
     let name = format!("{track} {layout}").replace('_', " ").to_lowercase();
+    // O School usa só um pedaço de Sebring: o guia do circuito inteiro não vale para ele.
+    if name.contains("sebring school") {
+        return None;
+    }
     all()
         .iter()
         .flat_map(|g| g.aliases.iter().map(move |a| (a.len(), g, *a)))
@@ -204,6 +208,8 @@ mod tests {
         assert_eq!(id("Nurburgring", "Nordschleife"), Some("nordschleife"));
         assert_eq!(id("Nurburgring", "GP"), Some("nurburgringgp"));
         assert_eq!(id("Michelin Raceway Road Atlanta", ""), Some("roadatlanta"));
+        assert_eq!(id("Sebring International Raceway", ""), Some("sebring"));
+        assert_eq!(id("Sebring School Circuit", ""), None);
         assert_eq!(id("Autódromo Demo", ""), None);
     }
 }

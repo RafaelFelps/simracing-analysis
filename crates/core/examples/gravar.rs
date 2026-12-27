@@ -1,6 +1,6 @@
 //! Grava sem interface e mostra cada volta: `cargo run -p sra-core --example gravar -- <voltas> <minutos>`
 
-use sra_core::model::fmt_time;
+use sra_core::model::{LapKind, fmt_time};
 use sra_core::service::{self, Event, Shared};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -13,12 +13,23 @@ fn main() {
     service::spawn(shared.clone(), Some(tx));
     let start = Instant::now();
     let (mut done, mut state) = (0usize, String::new());
-    while done < laps && start.elapsed() < Duration::from_secs(minutes * 60) {
+    // Com outros carros na pista, espera também a volta de um rival.
+    let (mut others, mut rival) = (0usize, false);
+    while (done < laps || others > 0 && !rival) && start.elapsed() < Duration::from_secs(minutes * 60) {
         let live = shared.snapshot();
+        if let Some(f) = &live.frame {
+            others = f.rivals.len();
+        }
         let now = live.frame.map_or("sem jogo".to_string(), |f| {
             format!(
-                "{} | {} | {} | {:.0} m | na pista: {}",
-                f.track, f.layout, f.session, f.track_length, f.live
+                "{} | {} | {} | {} | {:.0} m | na pista: {} | rivais: {}",
+                f.track,
+                f.car,
+                f.class,
+                f.session,
+                f.track_length,
+                f.live,
+                f.rivals.len()
             )
         });
         if now != state {
@@ -27,10 +38,15 @@ fn main() {
         }
         match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(Event::Lap(m)) => {
-                // Volta de saída ou com passagem nos boxes é mostrada, mas não conta.
-                done += usize::from(!m.pit);
+                // Volta de rival, de saída ou com passagem nos boxes é mostrada, mas não conta.
+                rival |= m.kind == LapKind::Rival;
+                done += usize::from(!m.pit && m.kind == LapKind::Own);
                 println!(
-                    "VOLTA {} {} válida={} boxes={} terços={:?}",
+                    "VOLTA {:?} {} | {} {} | {} {} válida={} boxes={} terços={:?}",
+                    m.kind,
+                    m.driver,
+                    m.car,
+                    m.class,
                     m.lap_number,
                     fmt_time(m.time),
                     m.valid,
