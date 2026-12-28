@@ -14,5 +14,5 @@ python -I instalador\licencas.py $licencas
 if ($LASTEXITCODE) { throw 'Falha ao juntar as licenças' }
 & $iscc /Qp "/DVersao=$versao" "/DOrigem=$origem" "/DLicencas=$licencas" instalador\simracing-analysis.iss
 if ($LASTEXITCODE) { throw 'O Inno Setup falhou' }
-$saida = "dist\SimRacing-Analysis-$versao-instalador.exe"
+$saida = "dist\SimRacing-Analysis-$versao-setup.exe"
 (Get-FileHash $saida -Algorithm SHA256).Hash.ToLower() + "  $(Split-Path $saida -Leaf)"
