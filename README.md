@@ -84,8 +84,4 @@ O código do projeto está sob a licença [MIT](LICENSE).
 
 ## Roadmap
 
-- [ ] Instalador para Windows
-- [ ] Validar em pista o Assetto Corsa e o Automobilista 2
-- [ ] Validar no LMU uma sessão com categorias misturadas
 - [ ] Guias para as pistas do Automobilista 2 que ainda não têm
-- [ ] Mapas para as pistas que ainda não têm
