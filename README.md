@@ -38,6 +38,14 @@ Funciona com **Le Mans Ultimate**, **Assetto Corsa EVO**, **Assetto Corsa** e **
 - **Importação**: aceita arquivos, pastas e zips, inclusive soltos na janela ou de uma pasta vigiada.
 - **Instalação**: reconhece jogo, carro e pista e instala na pasta certa, com backup.
 
+## Instalar
+
+Baixe o instalador na página de [Releases](https://github.com/RafaelFelps/simracing-analysis/releases/latest) e abra. Ele instala só para o seu usuário e não pede administrador.
+
+O arquivo não tem assinatura digital, então o Windows pode mostrar um aviso do SmartScreen. Para continuar, clique em **Mais informações** e em **Executar assim mesmo**.
+
+Desinstalar o app não apaga as suas voltas.
+
 ## Como usar
 
 1. Abra o app antes de sair para a pista. A gravação começa sozinha.
@@ -73,6 +81,8 @@ O código se divide em três partes:
 - `crates/app`: a interface, em [Dioxus](https://dioxuslabs.com).
 
 A origem dos dados de cada jogo está em [docs/telemetria.md](docs/telemetria.md).
+
+Para gerar o instalador, com Python e [Inno Setup 6](https://jrsoftware.org/isinfo.php): `powershell -ExecutionPolicy Bypass -File instalador/gerar.ps1`.
 
 ## Créditos
 
