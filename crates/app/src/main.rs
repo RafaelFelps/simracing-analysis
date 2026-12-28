@@ -5,6 +5,7 @@
 mod charts;
 mod maps;
 mod scene;
+mod single;
 mod state;
 mod ui;
 mod views;
@@ -28,15 +29,18 @@ fn main() {
         }
         return;
     }
+    // Os testes rodam com a janela fora da tela, sem roubar o foco.
+    let hidden = std::env::var_os("SRA_FORA_DA_TELA").is_some();
+    let Some(_turn) = single::claim(&sra_core::data_dir(), TITLE, !hidden) else {
+        return;
+    };
     let mut window = WindowBuilder::new()
         .with_title(TITLE)
         .with_inner_size(LogicalSize::new(1440.0, 900.0))
         .with_min_inner_size(LogicalSize::new(1080.0, 680.0));
-    // Os testes rodam com a janela fora da tela, sem roubar o foco.
-    if std::env::var_os("SRA_FORA_DA_TELA").is_some() {
-        window = window
-            .with_position(LogicalPosition::new(-20_000.0, -20_000.0))
-            .with_focused(false);
+    let away = LogicalPosition::new(-20_000.0, -20_000.0);
+    if hidden {
+        window = window.with_position(away).with_focused(false);
     }
     let html = format!(
         r#"<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>{TITLE}</title><style>{CSS}</style></head><body><div id="main"></div><script>{SCRIPT}</script></body></html>"#
@@ -50,6 +54,10 @@ fn main() {
         .with_custom_index(html);
     if let Some(icon) = icon() {
         config = config.with_icon(icon);
+    }
+    if hidden {
+        // Na criação, uma posição fora de todos os monitores é ignorada. Aqui ela ainda não apareceu.
+        config = config.with_on_window(move |window, _| window.set_outer_position(away));
     }
     dioxus::LaunchBuilder::desktop().with_cfg(config).launch(views::Root);
 }
