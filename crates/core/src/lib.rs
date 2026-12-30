@@ -24,7 +24,8 @@ use std::path::PathBuf;
 /// Pasta de dados do app. `SRA_DATA_DIR` permite isolar testes.
 pub fn data_dir() -> PathBuf {
     let dir = std::env::var_os("SRA_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        dirs::config_dir()
+        // No Windows, `%APPDATA%`; no Linux, `~/.local/share`.
+        dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("SimRacingAnalysis")
     });

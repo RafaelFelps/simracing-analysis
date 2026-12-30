@@ -7,6 +7,9 @@ pub fn View() -> Element {
     rsx! {
         div { class: "flex max-w-4xl flex-col gap-6",
             Title { title: "Configurações", sub: "Overlay, setups, dados e créditos." }
+            if cfg!(target_os = "linux") {
+                Proton {}
+            }
             Overlay {}
             SetupFolders {}
             Data {}
@@ -142,6 +145,26 @@ fn Shortcut(value: Hotkey, on_change: EventHandler<Hotkey>) -> Element {
 fn key_name(code: &str) -> &str {
     let short = code.strip_prefix("Key").or(code.strip_prefix("Digit"));
     short.unwrap_or(code)
+}
+
+/// No Linux, o app só enxerga o jogo que abre junto com a ponte.
+#[component]
+fn Proton() -> Element {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let launcher = exe.with_file_name("simracing-analysis-game");
+    rsx! {
+        Card {
+            CardHeader {
+                CardTitle { "Jogos no Linux" }
+                CardDescription {
+                    "Para gravar as voltas, cole esta linha na Steam em cada jogo: Propriedades, Geral, Opções de inicialização."
+                }
+            }
+            CardContent { class: "text-sm",
+                p { class: "select-text rounded-lg border px-3 py-2", "\"{launcher.display()}\" %command%" }
+            }
+        }
+    }
 }
 
 #[component]

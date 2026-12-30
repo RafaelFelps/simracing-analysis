@@ -5,6 +5,7 @@
 mod charts;
 mod maps;
 mod scene;
+#[cfg_attr(target_os = "linux", path = "single_linux.rs")]
 mod single;
 mod state;
 mod ui;
@@ -29,6 +30,8 @@ fn main() {
         }
         return;
     }
+    #[cfg(target_os = "linux")]
+    prepare_webkit();
     // Os testes rodam com a janela fora da tela, sem roubar o foco.
     let hidden = std::env::var_os("SRA_FORA_DA_TELA").is_some();
     let Some(_turn) = single::claim(&sra_core::data_dir(), TITLE, !hidden) else {
@@ -60,6 +63,16 @@ fn main() {
         config = config.with_on_window(move |window, _| window.set_outer_position(away));
     }
     dioxus::LaunchBuilder::desktop().with_cfg(config).launch(views::Root);
+}
+
+/// Com o driver da NVIDIA, o WebKitGTK pode abrir uma janela em branco ao usar DMA-BUF.
+#[cfg(target_os = "linux")]
+fn prepare_webkit() {
+    const VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::env::var_os(VAR).is_none() && std::path::Path::new("/proc/driver/nvidia/version").exists() {
+        // SAFETY: chamada no começo do `main`, antes de qualquer outra thread.
+        unsafe { std::env::set_var(VAR, "1") };
+    }
 }
 
 fn icon() -> Option<Icon> {

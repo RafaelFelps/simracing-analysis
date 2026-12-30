@@ -13,3 +13,9 @@ sra-core = { path = "../core" }
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Só o X11: no Wayland um programa não pode se pôr por cima dos outros. Lá o overlay roda no XWayland.
+eframe = { version = "0.38.1", default-features = false, features = ["x11"] }
+raw-window-handle = "0.6"
+x11rb = { version = "0.13", features = ["randr"] }

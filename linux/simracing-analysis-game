@@ -1,0 +1,40 @@
+#!/bin/sh
+# Abre um jogo do Proton junto com a ponte de telemetria. Nas opções de inicialização da Steam:
+#   simracing-analysis-game %command%
+# Se algo faltar, o jogo abre do mesmo jeito, só que sem telemetria.
+
+here=$(dirname "$(readlink -f "$0")")
+# O contêiner da Steam enxerga a pasta pessoal e o /dev/shm, mas não o /usr do sistema.
+home=${XDG_DATA_HOME:-$HOME/.local/share}/simracing-analysis
+bridge=$home/bridge.exe
+mirror=/dev/shm/simracing-analysis-$(id -u)
+
+ready() {
+    if ! cmp -s "$here/bridge.exe" "$bridge"; then
+        # Troca de uma vez: outro jogo pode estar usando a anterior.
+        mkdir -p "$home" && cp "$here/bridge.exe" "$bridge.$$" && mv -f "$bridge.$$" "$bridge" || return 1
+    fi
+    mkdir -p -m 700 "$mirror" && [ -O "$mirror" ] && [ ! -L "$mirror" ]
+}
+
+if ! ready; then
+    echo "simracing-analysis: sem a ponte, o jogo abre sem telemetria" >&2
+    exec "$@"
+fi
+
+# A ponte entra logo antes do .exe do jogo, e é ela que o abre.
+found=
+for arg do
+    shift
+    case $arg in
+        *.[eE][xX][eE])
+            if [ -z "$found" ]; then
+                found=1
+                set -- "$@" "$bridge" "$mirror"
+            fi
+            ;;
+    esac
+    set -- "$@" "$arg"
+done
+[ "$found" ] || echo "simracing-analysis: o comando não tem um .exe; o jogo abre sem telemetria" >&2
+exec "$@"

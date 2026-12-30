@@ -1,7 +1,8 @@
-"""Junta as licenças das bibliotecas usadas: `python instalador/licencas.py saida.txt`."""
+"""Junta as licenças das bibliotecas usadas: `python instalador/licencas.py saida.txt [alvo]`."""
 import json, pathlib, subprocess, sys
 
-cmd = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", "x86_64-pc-windows-msvc"]
+alvo = sys.argv[2] if len(sys.argv) > 2 else "x86_64-pc-windows-msvc"
+cmd = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", alvo]
 meta = json.loads(subprocess.run(cmd, capture_output=True, check=True).stdout)
 usados = {n["id"] for n in meta["resolve"]["nodes"]}
 textos, indice, sem, semtexto = {}, [], [], []
