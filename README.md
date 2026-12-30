@@ -48,7 +48,7 @@ O arquivo não tem assinatura digital, então o Windows pode mostrar um aviso do
 
 ### Linux
 
-Os arquivos ficam na página de [Releases](https://github.com/RafaelFelps/simracing-analysis/releases), na versão mais nova que tiver arquivos `linux`.
+Os arquivos ficam na mesma página de [Releases](https://github.com/RafaelFelps/simracing-analysis/releases/latest).
 
 - **Ubuntu 22.04, Mint 21, Debian 12 ou mais novos**: baixe o `.deb` e instale com `sudo apt install ./SimRacing-Analysis-*.deb`.
 - **Outras distribuições**: baixe o `.tar.gz`, extraia e rode `./install.sh`. Ele instala só para o seu usuário e avisa se faltar alguma biblioteca. Para remover, `./install.sh --uninstall`.
@@ -102,6 +102,8 @@ A origem dos dados de cada jogo está em [docs/telemetria.md](docs/telemetria.md
 Para gerar o instalador, com Python e [Inno Setup 6](https://jrsoftware.org/isinfo.php): `powershell -ExecutionPolicy Bypass -File instalador/gerar.ps1`.
 
 Para gerar os pacotes do Linux, com Python, `gcc-mingw-w64-x86-64` e o alvo `x86_64-pc-windows-gnu` do Rust: `linux/build.sh`. Rode no Ubuntu 22.04, para os pacotes servirem também em sistemas mais antigos.
+
+As versões são publicadas pelo GitHub Actions: mude a versão no `Cargo.toml` e no `Cargo.lock`, descreva-a no `CHANGELOG.md` e leve à `main`. Ele compila, testa e publica os arquivos do Windows e do Linux.
 
 ## Créditos
 
