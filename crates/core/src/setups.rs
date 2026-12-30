@@ -45,16 +45,16 @@ pub fn detect_roots() -> Roots {
     if let Some(p) = steam_game("Le Mans Ultimate") {
         out.insert(Sim::Lmu, p.join("UserData/player/Settings"));
     }
-    if let Some(docs) = dirs::document_dir() {
+    if let Some(docs) = documents(Sim::Ac) {
         let ac = docs.join("Assetto Corsa");
         if ac.is_dir() || steam_game("assettocorsa").is_some() {
             out.insert(Sim::Ac, ac.join("setups"));
         }
-        if let Some(p) = ams2_root(&docs.join("Automobilista 2/savegame")) {
-            out.insert(Sim::Ams2, p);
-        }
     }
-    if let Some(home) = dirs::home_dir()
+    if let Some(p) = documents(Sim::Ams2).and_then(|d| ams2_root(&d.join("Automobilista 2/savegame"))) {
+        out.insert(Sim::Ams2, p);
+    }
+    if let Some(home) = home(Sim::AcEvo)
         && (home.join("Saved Games/ACE").is_dir() || steam_game("Assetto Corsa EVO").is_some())
     {
         out.insert(Sim::AcEvo, home.join("Saved Games/ACE/Car Setups"));
@@ -95,17 +95,61 @@ fn file_name(p: &Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
+/// A pasta do usuário em que o jogo grava.
+#[cfg(windows)]
+fn home(_: Sim) -> Option<PathBuf> {
+    dirs::home_dir()
+}
+
+#[cfg(windows)]
+fn documents(_: Sim) -> Option<PathBuf> {
+    dirs::document_dir()
+}
+
+/// No Proton, cada jogo tem um Windows só dele, em `steamapps/compatdata/<id do jogo>`.
+#[cfg(not(windows))]
+fn home(sim: Sim) -> Option<PathBuf> {
+    let id = match sim {
+        Sim::Lmu => "2399420",
+        Sim::Ac => "244210",
+        Sim::AcEvo => "3058630",
+        Sim::Ams2 => "1066890",
+        Sim::Demo => return None,
+    };
+    let user = Path::new("steamapps/compatdata")
+        .join(id)
+        .join("pfx/drive_c/users/steamuser");
+    steam_libraries()
+        .into_iter()
+        .map(|l| l.join(&user))
+        .find(|p| p.is_dir())
+}
+
+#[cfg(not(windows))]
+fn documents(sim: Sim) -> Option<PathBuf> {
+    let home = home(sim)?;
+    ["Documents", "My Documents"]
+        .map(|d| home.join(d))
+        .into_iter()
+        .find(|p| p.is_dir())
+}
+
 pub fn steam_game(folder: &str) -> Option<PathBuf> {
-    let steam = steam_path()?;
+    steam_libraries()
+        .into_iter()
+        .map(|l| l.join("steamapps/common").join(folder))
+        .find(|p| p.is_dir())
+}
+
+fn steam_libraries() -> Vec<PathBuf> {
+    let Some(steam) = steam_path() else { return Vec::new() };
     let vdf = std::fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
     let mut libs = vec![steam];
     libs.extend(vdf.lines().filter_map(|l| {
         let mut q = l.trim().split('"');
         (q.nth(1) == Some("path")).then(|| q.nth(1).map(|p| PathBuf::from(p.replace("\\\\", "\\"))))?
     }));
-    libs.into_iter()
-        .map(|l| l.join("steamapps/common").join(folder))
-        .find(|p| p.is_dir())
+    libs
 }
 
 #[cfg(windows)]
@@ -135,7 +179,17 @@ fn steam_path() -> Option<PathBuf> {
 
 #[cfg(not(windows))]
 fn steam_path() -> Option<PathBuf> {
-    None
+    let home = dirs::home_dir()?;
+    [
+        ".local/share/Steam",
+        ".steam/steam",
+        ".steam/root",
+        ".steam/debian-installation",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    ]
+    .map(|p| home.join(p))
+    .into_iter()
+    .find(|p| p.join("steamapps").is_dir())
 }
 
 /// Pistas já conhecidas pelo jogo, usadas para casar nomes de arquivo.

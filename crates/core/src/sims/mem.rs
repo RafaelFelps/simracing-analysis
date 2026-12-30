@@ -125,17 +125,55 @@ impl Drop for Mapping {
     }
 }
 
-#[cfg(not(windows))]
-pub struct Mapping;
+/// No Linux, o bloco é lido do arquivo em que a ponte o copia (ver `sra_bridge`).
+#[cfg(target_os = "linux")]
+pub struct Mapping(std::fs::File);
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 impl Mapping {
-    pub fn open(_: &str, _: usize) -> Option<Mapping> {
-        None
+    pub fn open(name: &str, min_len: usize) -> Option<Mapping> {
+        Self::open_in(&mirror_dir()?, name, min_len)
     }
-    pub fn read(&self, _: usize) -> Page {
+
+    fn open_in(dir: &std::path::Path, name: &str, min_len: usize) -> Option<Mapping> {
+        let m = Mapping(std::fs::File::open(dir.join(sra_bridge::file_name(name))).ok()?);
+        let h = m.header()?;
+        (h.alive() && h.len >= min_len).then_some(m)
+    }
+
+    fn header(&self) -> Option<sra_bridge::Header> {
+        use std::os::unix::fs::FileExt;
+        let mut h = [0; sra_bridge::HEADER];
+        self.0.read_exact_at(&mut h, 0).ok()?;
+        sra_bridge::Header::parse(&h)
+    }
+
+    /// Uma cópia inteira do bloco; vazia se a ponte fechou no meio de uma escrita.
+    pub fn read(&self, len: usize) -> Page {
+        use std::os::unix::fs::FileExt;
+        for _ in 0..20 {
+            let Some(h) = self.header() else { break };
+            if !h.writing() {
+                let mut buf = vec![0u8; len.min(h.len)];
+                let ok = self.0.read_exact_at(&mut buf, sra_bridge::HEADER as u64).is_ok();
+                if ok && self.header().is_some_and(|now| now.seq == h.seq) {
+                    return Page(buf);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_micros(100));
+        }
         Page(Vec::new())
     }
+}
+
+/// A pasta que o `simracing-analysis-game` cria. De outro usuário, não serve.
+#[cfg(target_os = "linux")]
+fn mirror_dir() -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let me = std::fs::metadata("/proc/self").ok()?.uid();
+    let dir = std::path::PathBuf::from(format!("/dev/shm/simracing-analysis-{me}"));
+    let m = std::fs::symlink_metadata(&dir).ok()?;
+    (m.is_dir() && m.uid() == me).then_some(dir)
 }
 
 #[cfg(all(test, windows))]
@@ -166,5 +204,35 @@ mod tests {
         let p = m.read(5000);
         assert_eq!((p.f32(0), p.0.len()), (12.5, 5000));
         assert!(Mapping::open(&name, 1 << 20).is_none());
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_mirror_only_while_it_is_whole_and_alive() {
+        let dir = std::env::temp_dir().join(format!("sra-espelho-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |seq: u32, beat: u64| {
+            let mut raw = sra_bridge::header(5000).to_vec();
+            raw[sra_bridge::SEQ..][..4].copy_from_slice(&seq.to_le_bytes());
+            raw[sra_bridge::BEAT..][..8].copy_from_slice(&beat.to_le_bytes());
+            raw.extend(12.5f32.to_le_bytes());
+            raw.resize(sra_bridge::HEADER + 5000, 0);
+            std::fs::write(dir.join("bloco"), raw).unwrap();
+        };
+        let open = |min| Mapping::open_in(&dir, "Local\\bloco", min);
+        assert!(open(1).is_none());
+        write(2, sra_bridge::now_ms());
+        let p = open(5000).unwrap().read(5000);
+        assert_eq!((p.f32(0), p.0.len()), (12.5, 5000));
+        assert!(open(5001).is_none());
+        write(3, sra_bridge::now_ms());
+        assert!(open(5000).unwrap().read(5000).0.is_empty());
+        write(2, sra_bridge::now_ms() - 10_000);
+        assert!(open(5000).is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

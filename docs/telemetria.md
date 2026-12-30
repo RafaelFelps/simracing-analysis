@@ -2,6 +2,12 @@
 
 Todos os jogos publicam um bloco de memória compartilhada. Os leitores em `crates/core/src/sims` copiam o bloco, leem campos por offset e devolvem um `Frame` comum.
 
+## No Linux
+
+O bloco existe só dentro do Wine em que o jogo roda. O `simracing-analysis-game`, nas opções de inicialização da Steam, põe a ponte (`crates/bridge`) no lugar do jogo; ela abre o jogo e copia cada bloco para `/dev/shm/simracing-analysis-<uid>`, onde os mesmos leitores o encontram. O contêiner da Steam compartilha essa pasta com o sistema.
+
+Para testar sem um jogo, no Wine: `simracing-analysis-game wine jogo_falso.exe 60`, com o exemplo `jogo_falso` de `crates/bridge`.
+
 ## Le Mans Ultimate
 
 - Bloco `LMU_Data`, 324.824 bytes, alinhamento de 4 bytes.

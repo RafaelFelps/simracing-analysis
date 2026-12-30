@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SimRacing Analysis
+Comment=Telemetria, análise de voltas e overlay para simuladores de corrida
+Exec=simracing-analysis
+Icon=simracing-analysis
+Terminal=false
+Categories=Utility;
+Keywords=telemetria;setup;corrida;simracing;
+StartupWMClass=simracing-analysis

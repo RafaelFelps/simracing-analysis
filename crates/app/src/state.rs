@@ -246,6 +246,12 @@ impl App {
             } else if game.0.is_some() && *self.route.peek() == Route::Live {
                 self.live.set(live);
             }
+            #[cfg(target_os = "linux")]
+            if crate::single::called(&sra_core::data_dir()) {
+                let window = dioxus::desktop::window();
+                window.set_minimized(false);
+                window.set_focus();
+            }
             tick += 1;
             if tick.is_multiple_of(75) {
                 self.watch();

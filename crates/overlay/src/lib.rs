@@ -6,6 +6,8 @@
 
 mod hotkey;
 mod theme;
+#[cfg(target_os = "linux")]
+mod x11;
 
 use crate::theme::*;
 use eframe::egui::*;
@@ -20,6 +22,8 @@ use std::collections::VecDeque;
 use std::io::Read;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
 use std::time::{Duration, Instant};
+#[cfg(target_os = "linux")]
+use x11::{desktop, mouse};
 
 /// O retângulo do widget na área de trabalho.
 fn place(w: &Widget) -> Rect {
@@ -140,11 +144,6 @@ fn mouse() -> Option<(Pos2, bool)> {
     }
 }
 
-#[cfg(not(windows))]
-fn mouse() -> Option<(Pos2, bool)> {
-    None
-}
-
 /// Clique completo na engrenagem: o botão desce e sobe em cima dela.
 #[derive(Default)]
 struct Press {
@@ -173,12 +172,6 @@ fn gear_icon(p: &Painter, c: Pos2, r: f32, color: Color32) {
     p.circle_stroke(c, r * 0.56, Stroke::new(r * 0.36, color));
 }
 
-#[cfg(not(windows))]
-fn desktop() -> (Rect, Rect) {
-    let r = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
-    (r, r)
-}
-
 pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
     if shot.is_none() {
         std::thread::spawn(|| {
@@ -205,6 +198,8 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
             .with_always_on_top()
             .with_taskbar(false)
             .with_active(false)
+            // No Linux, uma janela comum ficaria atrás de um jogo em tela cheia.
+            .with_override_redirect(cfg!(target_os = "linux"))
             .with_mouse_passthrough(true),
         ..Default::default()
     };
@@ -219,6 +214,10 @@ pub fn run(demo: bool, shot: Option<std::path::PathBuf>) -> eframe::Result {
                 cfg,
                 area,
                 clickable: false,
+                #[cfg(target_os = "linux")]
+                stack: Default::default(),
+                #[cfg(target_os = "linux")]
+                passing: true,
                 press: Press::default(),
                 mouse: (Pos2::ZERO, Instant::now() - GEAR_TIME),
                 grab: None,
@@ -249,6 +248,11 @@ struct Overlay {
     area: Rect,
     /// A janela está recebendo cliques, em vez de deixá-los passar para o jogo.
     clickable: bool,
+    #[cfg(target_os = "linux")]
+    stack: x11::Stack,
+    /// O que já foi pedido à janela sobre deixar os cliques passarem.
+    #[cfg(target_os = "linux")]
+    passing: bool,
     press: Press,
     /// Última posição do mouse e quando ele se mexeu.
     mouse: (Pos2, Instant),
@@ -386,6 +390,14 @@ impl eframe::App for Overlay {
         let ctx = ui.ctx().clone();
         #[cfg(windows)]
         window_style(_frame, self.clickable, self.cfg.moving);
+        #[cfg(target_os = "linux")]
+        {
+            self.stack.keep(_frame, self.cfg.moving);
+            if self.passing == self.clickable {
+                self.passing = !self.clickable;
+                ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(self.passing));
+            }
+        }
         self.sync(&ctx);
         let live = self.shared.snapshot();
         self.refresh_reference(live.sim, live.frame.as_ref());
