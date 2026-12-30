@@ -1,0 +1,120 @@
+# Publica uma versão sozinho: quando a do Cargo.toml muda na main e ainda não tem release,
+# compila e testa no Windows e no Linux e publica os três arquivos. Num pull request, só
+# compila e testa. O texto da release vem da seção da versão no CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Uma publicação por vez; um push novo no pull request cancela a compilação do anterior.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      build: ${{ steps.read.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          .github/scripts/release-notes.sh "$version" > /dev/null
+          # Lista em vez de consultar uma: assim, uma falha de rede não parece "não existe".
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          build=true
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && grep -qxF "v$version" <<< "$tags"; then
+            build=false
+            echo "A v$version já foi publicada. Para publicar outra, mude a versão no Cargo.toml." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    # A glibc daqui é a mínima em que o app abre.
+    container: ubuntu:22.04
+    timeout-minutes: 45
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Dependências
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl git pkg-config \
+            python3 libwebkit2gtk-4.1-dev libxdo-dev libssl-dev gcc-mingw-w64-x86-64
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --target x86_64-pc-windows-gnu
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v6
+      - run: cargo test --workspace --locked
+      - run: linux/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Dependências
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version 6.7.1 -y --no-progress
+          }
+      - run: cargo test --workspace --locked
+      - name: Instalador
+        shell: pwsh
+        run: ./instalador/gerar.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, linux, windows]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          {
+            .github/scripts/release-notes.sh "$VERSION"
+            printf '\nSHA-256:\n\n'
+            (cd dist && sha256sum -- *) | awk '{ print "- `" $2 "`: `" $1 "`" }'
+          } > notes.md
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" \
+            --title "SimRacing Analysis $VERSION" --notes-file notes.md
